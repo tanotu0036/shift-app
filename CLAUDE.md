@@ -3,9 +3,9 @@
 > ステータス: **フェーズ1 実装済み（GAS未デプロイ・本番未確認）** — 2026-11-30 設計 / 2026-12-09 フェーズ1実装
 
 - **リポジトリ**: `tanotu0036/shift-app`（公開）
-- **本番URL**: https://tanotu0036.github.io/shift-app/ （`API_URL` 設定前はテストモードで動く）
-- **GAS URL**: 未デプロイ
-- **スプレッドシートID**: 未作成
+- **本番URL**: https://tanotu0036.github.io/shift-app/ （テストモードは `?mock=1`）
+- **GAS URL**: https://script.google.com/macros/s/AKfycbwC2AgL085bkkSXi-Z41lguBIL8BcTkfzR78-S0KlzFkvtRzazMbxZnnMnhqaq6jZm11Q/exec
+- **スプレッドシートID**: GASの `SHEET_ID` に設定済み（衣装アプリとは別のシート）
 
 ---
 

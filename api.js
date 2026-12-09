@@ -5,7 +5,7 @@
 //  ・URL に ?mock=1 を付けると、ブラウザ内のテストデータ（mock.js）で動く
 // ============================================================
 
-const API_URL = 'ここにGASのウェブアプリURLを入れる';
+const API_URL = 'https://script.google.com/macros/s/AKfycbwC2AgL085bkkSXi-Z41lguBIL8BcTkfzR78-S0KlzFkvtRzazMbxZnnMnhqaq6jZm11Q/exec';
 
 const USE_MOCK = /[?&]mock=1/.test(location.search) || !/^https:\/\//.test(API_URL);
 
