@@ -55,6 +55,12 @@ const PatternAPI = {
   delete    : (id)                  => apiPost('deletePattern', { id }),
   seed      : (garden)              => apiPost('seedPatterns', { garden }),
 };
+const ShiftAPI = {
+  get       : (garden, month)       => apiPost('getShiftData', { garden, month }),
+  save      : (garden, month, cells) => apiPost('saveShifts', { garden, month, cells }),
+  saveRules : (garden, rules)       => apiPost('saveRules', { garden, rules }),
+  saveCond  : (id, cond)            => apiPost('saveStaffCond', { id, cond }),
+};
 const MonthAPI = {
   save      : (monthSetting)        => apiPost('saveMonth', { monthSetting }),
 };

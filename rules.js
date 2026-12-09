@@ -1,0 +1,648 @@
+// ============================================================
+//  シフトの判定と自動作成（画面に依存しない計算だけのファイル）
+//
+//  evaluate(ctx)  … 条件チェック・集計（職員ごと／日ごと／30分ごと）
+//  generate(ctx)  … 希望・ルール・個人条件をもとにシフトを自動作成
+//
+//  ctx = {
+//    ym, staff[], patterns[], shifts{職員id:{日付:{記号,調整}}},
+//    requests{職員id:{日付:{種別,値}}}, conds{職員id:{...}},
+//    rules{...}, holidays{日付:名称}, month{公休数,...}
+//  }
+// ============================================================
+const ShiftRules = (() => {
+
+  // ---------- 園のルール（初期値はたの津の勤務表をもとにしている） ----------
+  const DEFAULT_RULES = {
+    開所: '07:00',
+    閉所: '20:00',
+    土曜閉所: '19:00',
+    休園曜日: [0],                // 0=日曜
+    割る数: { '0歳': 3, '1・2歳': 6, '3歳': 15, '4歳以上': 25 },
+    最低人数: 2,
+    早番: { 番: '1', 人数: 2 },
+    遅番: { 平日: '8', 土曜: '7', 人数: 2 },
+    休憩: { 対象時間: 6, 長さ: 60, 除外: 60 },
+    連勤上限: 5,
+    児童: [
+      { クラス: '0歳', 区分: '0歳', 人数: 4 },
+      { クラス: '1歳', 区分: '1・2歳', 人数: 8 },
+      { クラス: '2歳', 区分: '1・2歳', 人数: 7 },
+      { クラス: '3歳', 区分: '3歳', 人数: 6 },
+      { クラス: '4歳', 区分: '4歳以上', 人数: 3 },
+      { クラス: '5歳', 区分: '4歳以上', 人数: 4 },
+    ],
+    // 時刻ごとの登園率（%）。次の時刻まで同じ率
+    登園率: [
+      ['07:00', 10], ['07:30', 25], ['08:00', 50], ['08:30', 80], ['09:00', 100],
+      ['16:00', 90], ['16:30', 75], ['17:00', 60], ['17:30', 40], ['18:00', 25],
+      ['18:30', 15], ['19:00', 5], ['19:30', 0],
+    ],
+    土曜登園率: 30,              // 平日に対する土曜の割合（%）
+  };
+  const AGE_GROUPS = ['0歳', '1・2歳', '3歳', '4歳以上'];
+
+  // 勤務パターンの初期値（たの津の勤務表の凡例）
+  const DEFAULT_PATTERNS = [
+    ['1', '勤務', '07:00', '16:00', '8', ''],
+    ['2', '勤務', '07:30', '16:30', '8', ''],
+    ['3', '勤務', '08:00', '17:00', '8', ''],
+    ['3(6h)', '勤務', '08:00', '14:00', '6', ''],
+    ['4', '勤務', '08:30', '17:30', '8', ''],
+    ['5', '勤務', '09:00', '18:00', '8', ''],
+    ['6', '勤務', '09:30', '18:30', '8', ''],
+    ['6(6h)', '勤務', '09:30', '15:30', '6', ''],
+    ['7', '勤務', '10:00', '19:00', '8', '1'],
+    ['7(7h)', '勤務', '10:00', '18:00', '7', ''],
+    ['8', '勤務', '10:30', '19:30', '8', '1'],
+    ['9', '勤務', '11:00', '20:00', '8', '1'],
+    ['休', '公休', '', '', '', ''],
+    ['×', '希望休', '', '', '', ''],
+    ['有', '有給', '', '', '', ''],
+    ['半', '半休', '', '', '', ''],
+    ['夏', '特別休暇', '', '', '', ''],
+  ];
+
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  function mergeRules(r) {
+    const out = clone(DEFAULT_RULES);
+    if (!r) return out;
+    Object.keys(r).forEach(k => {
+      if (r[k] && typeof r[k] === 'object' && !Array.isArray(r[k]) && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) {
+        out[k] = Object.assign(out[k], r[k]);
+      } else if (r[k] !== undefined && r[k] !== null && r[k] !== '') {
+        out[k] = r[k];
+      }
+    });
+    return out;
+  }
+
+  // ---------- 時刻 ----------
+  function toMin(t) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '').trim());
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  }
+  function fromMin(m) {
+    return String(Math.floor(m / 60)) + ':' + String(m % 60).padStart(2, '0');
+  }
+  function daysIn(ym) { const [y, m] = ym.split('-').map(Number); return new Date(y, m, 0).getDate(); }
+  function dateStr(ym, d) { return ym + '-' + String(d).padStart(2, '0'); }
+  function weekday(ds) { const [y, m, d] = ds.split('-').map(Number); return new Date(y, m - 1, d).getDay(); }
+  function rdown1(x) { return Math.floor(x * 10 + 1e-9) / 10; }
+
+  // ---------- セルの解釈 ----------
+  // kind: empty / work / off(公休) / offreq(希望休) / paid(有給) / half(半休) / special(特別休暇) / unknown
+  function cellInfo(cell, patMap) {
+    if (!cell || !cell.記号) return { kind: 'empty' };
+    const adj = Number(cell.調整) || 0;
+    const p = patMap[cell.記号];
+    if (p) {
+      if (p.種別 === '勤務') {
+        const s = toMin(p.開始), e = toMin(p.終了);
+        if (s == null || e == null) return { kind: 'work', pat: p, start: null, end: null, hours: (Number(p.実働時間) || 8) + adj };
+        const span = (e - s) / 60;
+        const hours = (Number(p.実働時間) || (span > 6 ? span - 1 : span)) + adj;
+        return { kind: 'work', pat: p, start: s, end: e + adj * 60, hours, late: p.遅番フラグ === '1' };
+      }
+      const k = { '公休': 'off', '希望休': 'offreq', '有給': 'paid', '半休': 'half', '特別休暇': 'special' }[p.種別];
+      return { kind: k || 'unknown', pat: p };
+    }
+    // 時刻を直接入れたセル（例：8:00-16:00）
+    const m = /^(\d{1,2}:\d{2})\s*[-~〜～]\s*(\d{1,2}:\d{2})$/.exec(cell.記号);
+    if (m) {
+      const s = toMin(m[1]), e = toMin(m[2]);
+      const span = (e - s) / 60;
+      return { kind: 'work', pat: null, start: s, end: e + adj * 60, hours: (span > 6 ? span - 1 : span) + adj, custom: true };
+    }
+    return { kind: 'unknown' };
+  }
+  const isHoliday = k => k === 'off' || k === 'offreq';   // 休日数に数える（Excelと同じく有給は含めない）
+
+  // ---------- 配置区分 ----------
+  function category(st) {
+    return { '保育士': 'H', 'みなし保育士': 'M', '子育て支援員': 'K' }[st.配置区分] || '';
+  }
+
+  // ---------- 時間帯ごとの必要数 ----------
+  function rateAt(rules, minute) {
+    let r = 0;
+    rules.登園率.forEach(([t, v]) => { const m = toMin(t); if (m != null && m <= minute) r = Number(v) || 0; });
+    return r;
+  }
+  function needAt(rules, minute, isSat) {
+    let rate = rateAt(rules, minute);
+    if (isSat) rate = rate * (Number(rules.土曜登園率) || 0) / 100;
+    const g = {}; AGE_GROUPS.forEach(a => g[a] = 0);
+    (rules.児童 || []).forEach(c => { if (g[c.区分] !== undefined) g[c.区分] += Number(c.人数) || 0; });
+    let total = 0;
+    AGE_GROUPS.forEach(a => { g[a] = Math.ceil(g[a] * rate / 100 - 1e-9); total += g[a]; });
+    if (total === 0) return { need: 0, children: 0 };
+    let x = 0;
+    AGE_GROUPS.forEach(a => { const d = Number(rules.割る数[a]) || 1; x += rdown1(g[a] / d); });
+    const need = Math.max(Number(rules.最低人数) || 2, Math.round(x + 1));
+    return { need, children: total };
+  }
+
+  // 配置の条件（A1〜A3）を満たしているか
+  function slotCheck(c, need) {
+    if (need <= 0) return { ok: true, slack: 99, problems: [] };
+    const total = c.H + c.K + Math.min(c.M, 1);
+    const problems = [];
+    if (total < need) problems.push('保育従事者不足');
+    if (c.H < Math.ceil(need / 2)) problems.push('保育士が半数未満');
+    if (c.H < 1) problems.push('保育士不在');
+    const slack = Math.min(total - need, c.H - Math.ceil(need / 2));
+    return { ok: problems.length === 0, slack, problems };
+  }
+
+  function slotList(rules, isSat) {
+    const s = toMin(rules.開所);
+    const e = (isSat && toMin(rules.土曜閉所) != null) ? toMin(rules.土曜閉所) : toMin(rules.閉所);
+    const out = [];
+    for (let t = s; t + 30 <= e; t += 30) out.push(t);
+    return out;
+  }
+
+  // ---------- 時間希望の解釈 ----------
+  function parseTimeReq(v) {
+    const s = String(v || '');
+    let m = /(\d{1,2}:\d{2})\s*まで/.exec(s);
+    if (m) return { endBy: toMin(m[1]) };
+    m = /(\d{1,2}:\d{2})\s*から/.exec(s);
+    if (m) return { startFrom: toMin(m[1]) };
+    return null;
+  }
+  function fitsTimeReq(info, req) {
+    if (!req || info.kind !== 'work' || info.start == null) return true;
+    const tr = parseTimeReq(req.値);
+    if (!tr) return true;
+    if (tr.endBy != null && info.end > tr.endBy) return false;
+    if (tr.startFrom != null && info.start < tr.startFrom) return false;
+    return true;
+  }
+
+  // ---------- 共通の準備 ----------
+  function prepare(ctx) {
+    const rules = mergeRules(ctx.rules);
+    const patMap = {};
+    ctx.patterns.forEach(p => patMap[p.記号] = p);
+    const n = daysIn(ctx.ym);
+    const days = [];
+    for (let d = 1; d <= n; d++) {
+      const ds = dateStr(ctx.ym, d), wd = weekday(ds);
+      const open = !(rules.休園曜日 || []).includes(wd) && !(ctx.holidays && ctx.holidays[ds]);
+      days.push({ ds, d, wd, open, sat: wd === 6 });
+    }
+    days.forEach(day => { day.slots = slotList(rules, day.sat); });
+    const slots = slotList(rules, false);
+    return { rules, patMap, days, slots };
+  }
+
+  function condOf(ctx, sid) { return (ctx.conds && ctx.conds[sid]) || {}; }
+  function offTarget(ctx, sid, days) {
+    const c = condOf(ctx, sid);
+    if (c.公休数 !== undefined && c.公休数 !== '') return Number(c.公休数);
+    if (ctx.month && ctx.month.公休数 !== '' && ctx.month.公休数 != null) return Number(ctx.month.公休数);
+    return days.filter(d => !d.open || d.sat).length;
+  }
+  function allowedPatterns(ctx, sid, patterns) {
+    const work = patterns.filter(p => p.種別 === '勤務' && toMin(p.開始) != null);
+    const list = condOf(ctx, sid).入れる番;
+    if (Array.isArray(list) && list.length) return work.filter(p => list.includes(p.記号));
+    // 指定がなければ8時間勤務のパターン（短時間勤務は個人条件で指定した人だけ）
+    return work.filter(p => !p.実働時間 || Number(p.実働時間) >= 8);
+  }
+
+  // ============================================================
+  //  判定・集計
+  // ============================================================
+  function evaluate(ctx) {
+    const { rules, patMap, days, slots } = prepare(ctx);
+    const staff = ctx.staff;
+    const sh = ctx.shifts || {};
+    const rq = ctx.requests || {};
+    const issues = [];
+    const cellFlags = {};
+    const flag = (sid, ds, level, msg) => {
+      ((cellFlags[sid] = cellFlags[sid] || {})[ds] = cellFlags[sid][ds] || []).push({ level, msg });
+    };
+    const workPats = ctx.patterns.filter(p => p.種別 === '勤務');
+
+    // ---- 職員ごと ----
+    const staffSum = {};
+    staff.forEach(st => {
+      const sid = st.id, c = condOf(ctx, sid);
+      const row = (sh[sid] || {});
+      const sum = { off: 0, work: 0, sat: 0, paid: 0, special: 0, half: 0, perPat: {}, late: 0, hours: 0, empty: 0, assigned: 0, salary: null, fte: null };
+      let run = 0, runStart = null;
+      const limit = Number(c.連勤上限) || Number(rules.連勤上限) || 99;
+      const allowed = allowedPatterns(ctx, sid, ctx.patterns).map(p => p.記号);
+      const restrictPats = Array.isArray(c.入れる番) && c.入れる番.length;
+      days.forEach((day, i) => {
+        const cell = row[day.ds];
+        const info = cellInfo(cell, patMap);
+        const req = (rq[sid] || {})[day.ds];
+        if (info.kind !== 'empty') sum.assigned++;
+        if (isHoliday(info.kind)) sum.off++;
+        if (info.kind === 'paid') sum.paid++;
+        if (info.kind === 'special') sum.special++;
+        if (info.kind === 'half') { sum.half++; sum.hours += 4; }
+        if (day.sat && (isHoliday(info.kind) || info.kind === 'paid' || info.kind === 'special')) sum.sat++;
+        if (info.kind === 'work') {
+          sum.hours += info.hours;
+          if (info.pat) sum.perPat[info.pat.記号] = (sum.perPat[info.pat.記号] || 0) + 1;
+          if (info.late) sum.late++;
+          if (!day.open) flag(sid, day.ds, 'warn', '休園日に勤務が入っています');
+          if (restrictPats && info.pat && !allowed.includes(info.pat.記号)) flag(sid, day.ds, 'error', `入れない番（${info.pat.記号}）です`);
+          if ((c.固定休 || []).includes(day.wd)) flag(sid, day.ds, 'error', '固定休の曜日に勤務が入っています');
+        }
+        if (info.kind === 'empty' && day.open) sum.empty++;
+        if (info.kind === 'unknown') flag(sid, day.ds, 'warn', `「${cell.記号}」は勤務パターンにない記号です`);
+        // 希望との照合
+        if (req) {
+          if (req.種別 === '休み希望' && (info.kind === 'work' || info.kind === 'half')) flag(sid, day.ds, 'error', '休み希望の日に勤務が入っています');
+          if (req.種別 === '有給希望' && info.kind !== 'paid' && info.kind !== 'empty') flag(sid, day.ds, 'warn', '有給希望の日です');
+          if (req.種別 === '番希望' && info.kind === 'work' && info.pat && info.pat.記号 !== req.値) flag(sid, day.ds, 'warn', `${req.値}番の希望です`);
+          if (req.種別 === '時間希望' && !fitsTimeReq(info, req)) flag(sid, day.ds, 'warn', `時間の希望（${req.値}）に合っていません`);
+        }
+        // 連勤
+        const working = info.kind === 'work' || info.kind === 'half';
+        if (working) { if (run === 0) runStart = i; run++; } else run = 0;
+        if (run === limit + 1) flag(sid, day.ds, 'warn', `${limit}連勤を超えています`);
+      });
+      sum.work = days.length - sum.off;   // Excelと同じ：月の日数 − 休日数（有給は出勤に数える）
+      const target = offTarget(ctx, sid, days);
+      sum.offTarget = target;
+      const fixedDays = days.length - target;
+      sum.fte = fixedDays > 0 ? sum.hours / (fixedDays * 8) : null;
+      if (c.時給) sum.salary = Math.round(sum.hours * Number(c.時給));
+
+      const name = st.職員名;
+      const push = (level, msg) => issues.push({ level, sid, msg: `${name}：${msg}` });
+      if (sum.assigned > 0) {
+        if (sum.off !== target) push('error', `休日数が${sum.off}日です（公休数${target}日）`);
+        if (sum.empty) push('warn', `未入力の日が${sum.empty}日あります`);
+        if (c.月時間下限 && sum.hours < Number(c.月時間下限)) push('error', `労働時間${sum.hours}時間が下限（${c.月時間下限}時間）未満です`);
+        if (c.月時間上限 && sum.hours > Number(c.月時間上限)) push('warn', `労働時間${sum.hours}時間が上限（${c.月時間上限}時間）を超えています`);
+        if (sum.salary != null && c.月給与上限 && sum.salary > Number(c.月給与上限)) push('error', `給与目安${sum.salary.toLocaleString()}円が上限（${Number(c.月給与上限).toLocaleString()}円）を超えています`);
+      }
+      staffSum[sid] = sum;
+    });
+
+    // 偏り（遅番・土曜休み）
+    const active = staff.filter(st => staffSum[st.id].assigned > 0);
+    const lateable = active.filter(st => allowedPatterns(ctx, st.id, ctx.patterns).some(p => p.遅番フラグ === '1'));
+    if (lateable.length >= 2) {
+      const avg = lateable.reduce((a, st) => a + staffSum[st.id].late, 0) / lateable.length;
+      lateable.forEach(st => { if (staffSum[st.id].late - avg >= 2) issues.push({ level: 'warn', sid: st.id, msg: `${st.職員名}：遅番が多めです（${staffSum[st.id].late}回・平均${avg.toFixed(1)}回）` }); });
+    }
+    if (active.length >= 2) {
+      const avg = active.reduce((a, st) => a + staffSum[st.id].sat, 0) / active.length;
+      active.forEach(st => { if (avg - staffSum[st.id].sat >= 1.5) issues.push({ level: 'warn', sid: st.id, msg: `${st.職員名}：土曜休みが少なめです（${staffSum[st.id].sat}回・平均${avg.toFixed(1)}回）` }); });
+    }
+    // セル単位の問題も一覧に入れる
+    staff.forEach(st => {
+      Object.entries(cellFlags[st.id] || {}).forEach(([ds, list]) => list.forEach(f =>
+        issues.push({ level: f.level, sid: st.id, ds, msg: `${st.職員名} ${Number(ds.slice(8))}日：${f.msg}` })));
+    });
+
+    // ---- 日ごと ----
+    const daySum = {};
+    const anyAssigned = active.length > 0;
+    days.forEach(day => {
+      const res = { open: day.open, perPat: {}, workers: 0, offCount: 0, classWork: {}, classOff: {}, problems: [], slots: [], breaks: [], breakFails: [], peakNeed: 0, minSlack: null, status: 'ok' };
+      const workers = [];
+      staff.forEach(st => {
+        const info = cellInfo((sh[st.id] || {})[day.ds], patMap);
+        const cls = st.担当クラス || '';
+        if (info.kind === 'work') {
+          res.workers++;
+          if (info.pat) res.perPat[info.pat.記号] = (res.perPat[info.pat.記号] || 0) + 1;
+          if (info.start != null) workers.push({ st, info, cat: category(st) });
+          if (cls) res.classWork[cls] = (res.classWork[cls] || 0) + 1;
+        } else if (info.kind !== 'empty') {
+          res.offCount++;
+          if (cls) res.classOff[cls] = (res.classOff[cls] || 0) + 1;
+        }
+      });
+      if (!day.open || !anyAssigned) { res.status = day.open ? 'none' : 'closed'; daySum[day.ds] = res; return; }
+
+      const D = Number(day.d);
+      const add = (level, msg) => { res.problems.push({ level, msg }); issues.push({ level, ds: day.ds, msg: `${D}日：${msg}` }); };
+
+      // 早番
+      const early = workers.filter(w => w.info.pat && w.info.pat.記号 === String(rules.早番.番));
+      if (early.length < Number(rules.早番.人数)) add('error', `早番（${rules.早番.番}番）が${early.length}名です（必要${rules.早番.人数}名）`);
+      if (early.length && !early.some(w => w.cat === 'H')) add('error', '早番に保育士がいません（保不在）');
+      // 最終の番
+      if (workers.length) {
+        const maxEnd = Math.max(...workers.map(w => w.info.end));
+        const last = workers.filter(w => w.info.end === maxEnd);
+        const lname = last[0].info.pat ? last[0].info.pat.記号 + '番' : fromMin(maxEnd) + 'まで';
+        if (last.length < Number(rules.遅番.人数)) add('error', `最終の番（${lname}）が${last.length}名です（必要${rules.遅番.人数}名）`);
+        if (!last.some(w => w.cat === 'H')) add('error', `最終の番（${lname}）に保育士がいません（保不在）`);
+      }
+
+      // 30分ごとの配置
+      let badFrom = null, badMsg = '';
+      const flush = (t) => { if (badFrom != null) { add('error', `${fromMin(badFrom)}〜${fromMin(t)} ${badMsg}`); badFrom = null; } };
+      const counts = [];
+      day.slots.forEach((t, i) => {
+        const { need, children } = needAt(rules, t, day.sat);
+        const c = { H: 0, M: 0, K: 0, all: 0 };
+        workers.forEach(w => { if (w.info.start <= t && w.info.end >= t + 30) { c.all++; if (w.cat) c[w.cat]++; } });
+        const chk = slotCheck(c, need);
+        counts.push({ t, need, children, c, chk });
+        res.slots.push({ t, need, children, H: c.H, M: c.M, K: c.K, all: c.all, ok: chk.ok, slack: need ? chk.slack : null, problems: chk.problems });
+        if (need > res.peakNeed) res.peakNeed = need;
+        if (need) res.minSlack = res.minSlack == null ? chk.slack : Math.min(res.minSlack, chk.slack);
+        const msg = chk.problems.join('・');
+        if (!chk.ok) {
+          if (badFrom == null) { badFrom = t; badMsg = msg; }
+          else if (msg !== badMsg) { flush(t); badFrom = t; badMsg = msg; }
+        } else flush(t);
+      });
+      flush(day.slots.length ? day.slots[day.slots.length - 1] + 30 : 0);
+
+      // 休憩（配置が足りている日だけ判定）
+      if (!res.problems.some(p => p.msg.includes('〜'))) {
+        const br = planBreaks(rules, workers, counts);
+        res.breaks = br.assigned;
+        res.breakFails = br.failed;
+        br.failed.forEach(f => add('error', `${f.st.職員名}さんの休憩を回せません（${fromMin(f.from)}〜${fromMin(f.to)}の間に余裕なし）`));
+      }
+      res.status = res.problems.some(p => p.level === 'error') ? 'error' : res.problems.length ? 'warn' : 'ok';
+      daySum[day.ds] = res;
+    });
+
+    issues.sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1));
+    return { rules, days, slots, staffSum, daySum, cellFlags, issues };
+  }
+
+  // ---------- 休憩の割り当て ----------
+  function planBreaks(rules, workers, counts) {
+    const len = Number(rules.休憩.長さ) || 60;
+    const ex = Number(rules.休憩.除外) || 0;
+    const thr = (Number(rules.休憩.対象時間) || 6) * 60;
+    const nSlots = Math.ceil(len / 30);
+    const idx = {}; counts.forEach((c, i) => idx[c.t] = i);
+    const cur = counts.map(c => Object.assign({}, c.c));
+    const targets = workers.filter(w => w.info.end - w.info.start > thr).map(w => {
+      const from = w.info.start + ex, to = w.info.end - ex - nSlots * 30;
+      return { w, from, to, width: to - from };
+    }).sort((a, b) => a.width - b.width);
+    const assigned = [], failed = [];
+    targets.forEach(tg => {
+      let best = null;
+      for (let b = Math.ceil(tg.from / 30) * 30; b <= tg.to; b += 30) {
+        let ok = true, score = 99;
+        for (let k = 0; k < nSlots; k++) {
+          const i = idx[b + k * 30];
+          if (i === undefined) continue; // 開所時間の外
+          const c = Object.assign({}, cur[i]);
+          if (tg.w.cat) c[tg.w.cat]--;
+          const chk = slotCheck(c, counts[i].need);
+          if (!chk.ok) { ok = false; break; }
+          score = Math.min(score, chk.slack);
+        }
+        if (ok && (!best || score > best.score)) best = { b, score };
+      }
+      if (best) {
+        for (let k = 0; k < nSlots; k++) { const i = idx[best.b + k * 30]; if (i !== undefined && tg.w.cat) cur[i][tg.w.cat]--; }
+        assigned.push({ sid: tg.w.st.id, name: tg.w.st.職員名, from: best.b, to: best.b + nSlots * 30 });
+      } else {
+        failed.push({ st: tg.w.st, from: tg.from, to: tg.to + nSlots * 30 });
+      }
+    });
+    assigned.sort((a, b) => a.from - b.from);
+    return { assigned, failed };
+  }
+
+  // ============================================================
+  //  自動作成
+  //  mode: 'fill' … 入っているセルは残して空欄だけ埋める
+  //        'all'  … 全部作り直す（希望・固定休・休園日は反映）
+  // ============================================================
+  function generate(ctx, mode) {
+    const { rules, patMap, days, slots } = prepare(ctx);
+    const staff = ctx.staff;
+    const rq = ctx.requests || {};
+    const out = {};
+    staff.forEach(st => out[st.id] = mode === 'fill' ? clone((ctx.shifts || {})[st.id] || {}) : {});
+
+    const symOf = type => (ctx.patterns.find(p => p.種別 === type) || {}).記号;
+    const S_OFF = symOf('公休') || '休', S_REQ = symOf('希望休') || '×', S_PAID = symOf('有給') || '有';
+    const isEmpty = (sid, ds) => !out[sid][ds] || !out[sid][ds].記号;
+    const set = (sid, ds, sym) => { out[sid][ds] = { 記号: sym, 調整: '' }; };
+    const kindAt = (sid, ds) => cellInfo(out[sid][ds], patMap).kind;
+
+    // (a) 希望・休園日・固定休
+    staff.forEach(st => {
+      const c = condOf(ctx, st.id);
+      days.forEach(day => {
+        if (!isEmpty(st.id, day.ds)) return;
+        const req = (rq[st.id] || {})[day.ds];
+        if (req && req.種別 === '休み希望') set(st.id, day.ds, S_REQ);
+        else if (req && req.種別 === '有給希望') set(st.id, day.ds, S_PAID);
+        else if (!day.open) set(st.id, day.ds, S_OFF);
+        else if ((c.固定休 || []).includes(day.wd)) set(st.id, day.ds, S_OFF);
+      });
+    });
+
+    // 日ごとのピーク必要数
+    const peak = {};
+    days.forEach(day => {
+      let m = 0; if (day.open) day.slots.forEach(t => { m = Math.max(m, needAt(rules, t, day.sat).need); });
+      peak[day.ds] = m;
+    });
+    const avail = ds => staff.filter(st => category(st) && (isEmpty(st.id, ds) || kindAt(st.id, ds) === 'work')).length;
+    const availH = ds => staff.filter(st => category(st) === 'H' && (isEmpty(st.id, ds) || kindAt(st.id, ds) === 'work')).length;
+
+    // (b) 公休を割り振る
+    const extra = {};
+    staff.forEach(st => {
+      const off = days.filter(day => isHoliday(kindAt(st.id, day.ds))).length;
+      extra[st.id] = offTarget(ctx, st.id, days) - off;
+    });
+    const dayScore = (st, day) => {
+      const cat = category(st);
+      let s = 0;
+      if (cat) s += (avail(day.ds) - peak[day.ds] - 2) * 1.0;   // 早番・遅番の分も残す
+      if (cat === 'H') s += (availH(day.ds) - Math.ceil(peak[day.ds] / 2) - 1) * 1.0;
+      if (day.sat) s += 1.5;
+      // 長い連勤を分ける日を優先
+      s += runAround(st.id, day) * 0.4;
+      return s;
+    };
+    const runAround = (sid, day) => {
+      const i = day.d - 1;
+      let l = 0, r = 0;
+      for (let k = i - 1; k >= 0 && !isOffLike(kindAt(sid, days[k].ds)); k--) l++;
+      for (let k = i + 1; k < days.length && !isOffLike(kindAt(sid, days[k].ds)); k++) r++;
+      return Math.min(l, r);
+    };
+    const isOffLike = k => isHoliday(k) || k === 'paid' || k === 'special';
+    const limitOf = sid => Number(condOf(ctx, sid).連勤上限) || Number(rules.連勤上限) || 99;
+
+    // 連勤上限を超える並びを先に切る
+    staff.forEach(st => {
+      let guard = 0;
+      while (extra[st.id] > 0 && guard++ < 40) {
+        let run = [], found = null;
+        for (const day of days) {
+          const k = kindAt(st.id, day.ds);
+          if (isOffLike(k)) { run = []; continue; }
+          run.push(day);
+          if (run.length > limitOf(st.id)) { found = run.slice(); break; }
+        }
+        if (!found) break;
+        const cand = found.filter(day => isEmpty(st.id, day.ds) && day.open);
+        if (!cand.length) break;
+        cand.sort((a, b) => dayScore(st, b) - dayScore(st, a));
+        set(st.id, cand[0].ds, S_OFF); extra[st.id]--;
+      }
+    });
+    // 残りの公休を、余裕のある日に1日ずつ順番に
+    let progress = true;
+    while (progress) {
+      progress = false;
+      staff.forEach(st => {
+        if (extra[st.id] <= 0) return;
+        const cand = days.filter(day => day.open && isEmpty(st.id, day.ds));
+        if (!cand.length) return;
+        cand.sort((a, b) => dayScore(st, b) - dayScore(st, a));
+        set(st.id, cand[0].ds, S_OFF); extra[st.id]--; progress = true;
+      });
+    }
+
+    // (c) 日ごとに番を割り当てる
+    const cnt = {};
+    staff.forEach(st => { cnt[st.id] = { early: 0, late: 0, pat: {} }; });
+    const earlySym = String(rules.早番.番);
+    days.forEach(day => {
+      if (!day.open) return;
+      const lateSym = String(day.sat ? rules.遅番.土曜 : rules.遅番.平日);
+      const counts = day.slots.map(t => ({ t, need: needAt(rules, t, day.sat).need, c: { H: 0, M: 0, K: 0 } }));
+      const addCover = (st, info) => {
+        const cat = category(st); if (!cat || info.start == null) return;
+        counts.forEach(x => { if (info.start <= x.t && info.end >= x.t + 30) x.c[cat]++; });
+      };
+      // すでに入っている勤務を数える
+      staff.forEach(st => { const info = cellInfo(out[st.id][day.ds], patMap); if (info.kind === 'work') addCover(st, info); });
+      const free = staff.filter(st => isEmpty(st.id, day.ds));
+      const assign = (st, p) => {
+        set(st.id, day.ds, p.記号);
+        addCover(st, cellInfo({ 記号: p.記号 }, patMap));
+        cnt[st.id].pat[p.記号] = (cnt[st.id].pat[p.記号] || 0) + 1;
+        if (p.記号 === earlySym) cnt[st.id].early++;
+        if (p.遅番フラグ === '1' || p.記号 === lateSym) cnt[st.id].late++;
+        free.splice(free.indexOf(st), 1);
+      };
+      const okFor = (st, p) => {
+        if (!allowedPatterns(ctx, st.id, ctx.patterns).some(x => x.記号 === p.記号)) return false;
+        const req = (rq[st.id] || {})[day.ds];
+        return fitsTimeReq(cellInfo({ 記号: p.記号 }, patMap), req);
+      };
+      // 決まった番しか入れない人・番の希望がある人
+      free.slice().forEach(st => {
+        const req = (rq[st.id] || {})[day.ds];
+        if (req && req.種別 === '番希望' && patMap[req.値] && okFor(st, patMap[req.値])) { assign(st, patMap[req.値]); return; }
+        const al = allowedPatterns(ctx, st.id, ctx.patterns).filter(p => okFor(st, p));
+        if (al.length === 1) assign(st, al[0]);
+      });
+      // 早番・遅番（保育士を最低1名）
+      const fillShift = (sym, key) => {
+        const p = patMap[sym]; if (!p) return;
+        const want = Number(key === 'early' ? rules.早番.人数 : rules.遅番.人数);
+        const have = staff.filter(st => (out[st.id][day.ds] || {}).記号 === sym);
+        let need = want - have.length;
+        let hasH = have.some(st => category(st) === 'H');
+        while (need > 0) {
+          let cand = free.filter(st => okFor(st, p) && category(st));
+          if (!hasH) { const h = cand.filter(st => category(st) === 'H'); if (h.length) cand = h; }
+          if (!cand.length) break;
+          cand.sort((a, b) => cnt[a.id][key] - cnt[b.id][key] || (cnt[a.id].pat[sym] || 0) - (cnt[b.id].pat[sym] || 0));
+          const st = cand[0];
+          assign(st, p); if (category(st) === 'H') hasH = true; need--;
+        }
+      };
+      fillShift(earlySym, 'early');
+      fillShift(lateSym, 'late');
+      // 残りの人：足りない時間帯を埋める番を選ぶ
+      // ・早番より早く始まる番、最終の番より遅く終わる番は使わない（最終の番が1人になるのを防ぐ）
+      const eInfo = patMap[earlySym] ? cellInfo({ 記号: earlySym }, patMap) : null;
+      const lInfo = patMap[lateSym] ? cellInfo({ 記号: lateSym }, patMap) : null;
+      const middleCands = st => {
+        const all = allowedPatterns(ctx, st.id, ctx.patterns).filter(p => okFor(st, p));
+        const mid = all.filter(p => {
+          const i = cellInfo({ 記号: p.記号 }, patMap);
+          if (p.記号 === earlySym || p.記号 === lateSym) return false;
+          if (eInfo && i.start < eInfo.start) return false;
+          if (lInfo && i.end > lInfo.end) return false;
+          return true;
+        });
+        return mid.length ? mid : all;
+      };
+      const mids = [];
+      const order = free.slice().sort((a, b) => (category(a) === 'H' ? 0 : 1) - (category(b) === 'H' ? 0 : 1));
+      order.forEach(st => {
+        const cands = middleCands(st);
+        if (!cands.length) return;
+        const cat = category(st);
+        let best = null;
+        cands.forEach(p => {
+          const info = cellInfo({ 記号: p.記号 }, patMap);
+          let sc = 0;
+          counts.forEach(x => {
+            if (!(info.start <= x.t && info.end >= x.t + 30) || !x.need) return;
+            const chk = slotCheck(x.c, x.need);
+            if (!cat) { sc += 0.05; return; }
+            if (!chk.ok) sc += 10;
+            else sc += 1 / (1 + Math.max(0, chk.slack));
+          });
+          sc -= (cnt[st.id].pat[p.記号] || 0) * 0.3;
+          if (!best || sc > best.sc) best = { p, sc };
+        });
+        assign(st, best.p);
+        if (cat) mids.push(st);
+      });
+
+      // 仕上げ：不足している時間帯が減るように、真ん中の番を入れ替えてみる
+      const cover = (st, sym, sign) => {
+        const cat = category(st); const info = cellInfo({ 記号: sym }, patMap);
+        counts.forEach(x => { if (info.start <= x.t && info.end >= x.t + 30) x.c[cat] += sign; });
+      };
+      const badness = () => {
+        let b = 0;
+        counts.forEach(x => { if (!x.need) return; const chk = slotCheck(x.c, x.need); if (!chk.ok) b += 100; b -= Math.min(chk.slack, 2); });
+        return b;
+      };
+      for (let iter = 0; iter < 40; iter++) {
+        const base = badness();
+        let best = null;
+        mids.forEach(st => {
+          const cur = out[st.id][day.ds].記号;
+          middleCands(st).forEach(p => {
+            if (p.記号 === cur) return;
+            cover(st, cur, -1); cover(st, p.記号, +1);
+            const b = badness();
+            cover(st, p.記号, -1); cover(st, cur, +1);
+            if (b < base && (!best || b < best.b)) best = { st, sym: p.記号, cur, b };
+          });
+        });
+        if (!best) break;
+        cover(best.st, best.cur, -1); cover(best.st, best.sym, +1);
+        cnt[best.st.id].pat[best.cur]--; cnt[best.st.id].pat[best.sym] = (cnt[best.st.id].pat[best.sym] || 0) + 1;
+        set(best.st.id, day.ds, best.sym);
+      }
+    });
+    return out;
+  }
+
+  return {
+    DEFAULT_RULES, DEFAULT_PATTERNS, AGE_GROUPS,
+    mergeRules, evaluate, generate, cellInfo, needAt, toMin, fromMin, category, parseTimeReq,
+  };
+})();
+if (typeof module !== 'undefined') module.exports = ShiftRules;

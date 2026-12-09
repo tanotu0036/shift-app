@@ -4,7 +4,7 @@
 //  テストアカウント: たの津「テスト管理者」PIN 1111 / 「職員A」PIN 2222
 // ============================================================
 (function () {
-  const KEY = 'shift_mock_db';
+  const KEY = 'shift_mock_db_v2';
   const GARDENS = ['西新', '原', 'たの津', 'ちくし野'];
   const ROLES = ['職員', '作成者', '管理者'];
   const PLACEMENTS = ['保育士', 'みなし保育士', '子育て支援員', '加算職員', 'その他'];
@@ -19,31 +19,56 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
   }
 
+  function defaultPatterns(garden) {
+    return ShiftRules.DEFAULT_PATTERNS.map((b, i) => ({ id: id(), 園: garden, 記号: b[0], 種別: b[1], 開始: b[2], 終了: b[3], 実働時間: b[4], 遅番フラグ: b[5], 表示色: '', 並び順: String(i + 1) }));
+  }
+
+  // 勤務表サンプル（4月）の職員構成に近いテスト職員（名前は架空）
   function seed() {
     const staff = [];
-    const add = (name, job, place, cls, role, pin) => staff.push({ id: id(), 園: 'たの津', 職員名: name, 職種名: job, 配置区分: place, 担当クラス: cls, 雇用形態: '常勤', 権限: role, 並び順: String(staff.length + 1), pin });
-    add('テスト管理者', '園長', 'その他', '', '管理者', '1111');
-    add('職員A', '保育士', '保育士', '4・5歳', '職員', '2222');
-    add('職員B', '保育士', '保育士', '4・5歳', '職員', '3333');
-    add('職員C', '看護師（保育士カウント）', 'みなし保育士', '0歳', '職員', '4444');
-    add('職員D', '子育て支援員', '子育て支援員', '1歳', '職員', '');
-    add('職員E', '調理師', 'その他', '調理', '職員', '5555');
-    const pats = [['1','勤務','07:00','16:00','8',''],['3','勤務','08:00','17:00','8',''],['5','勤務','09:00','18:00','8',''],['7','勤務','10:00','19:00','8','1'],['8','勤務','10:30','19:30','8','1'],['休','公休','','','',''],['×','希望休','','','',''],['有','有給','','','','']]
-      .map((b, i) => ({ id: id(), 園: 'たの津', 記号: b[0], 種別: b[1], 開始: b[2], 終了: b[3], 実働時間: b[4], 遅番フラグ: b[5], 表示色: '', 並び順: String(i + 1) }));
+    const conds = {};
+    const add = (name, job, place, cls, role, pin, emp, cond) => {
+      const s = { id: id(), 園: 'たの津', 職員名: name, 職種名: job, 配置区分: place, 担当クラス: cls, 雇用形態: emp || '常勤', 権限: role, 並び順: String(staff.length + 1), pin };
+      staff.push(s);
+      if (cond) conds[s.id] = cond;
+      return s;
+    };
+    add('テスト管理者', '園長', 'その他', '', '管理者', '1111', '常勤', { 入れる番: ['1', '3', '6'], 固定休: [3] });
+    const a = add('職員A', '保育士', '保育士', '4・5歳', '職員', '2222');
+    const b = add('職員B', '保育士', '保育士', '4・5歳', '職員', '3333', '常勤', { 連勤上限: 5 });
+    add('職員C', '保育士', '保育士', '3歳', '職員', '');
+    add('職員D', '保育士', '保育士', '2歳', '職員', '');
+    add('職員E', '看護師（保育士カウント）', 'みなし保育士', '2歳', '職員', '');
+    add('職員F', '保育士', '保育士', '1歳', '職員', '');
+    add('職員G', '准看護師（保育士カウント）', 'みなし保育士', '1歳', '職員', '');
+    add('職員H', '保育士', '保育士', '1歳', '職員', '', 'パート', { 入れる番: ['6(6h)'], 公休数: 18, 時給: 1100, 月給与上限: 108333 });
+    add('職員I', '保育士', '保育士', 'フリー', '職員', '');
+    add('職員J', '保育士', '保育士', '0歳', '職員', '');
+    add('職員K', '子育て支援員', '子育て支援員', '0歳', '職員', '');
+    add('職員L', '看護師（加算）', '加算職員', '0歳', '職員', '');
+    add('職員M', '調理師', 'その他', '調理', '職員', '', '常勤', { 入れる番: ['3'] });
+    add('職員N', '調理師', 'その他', '調理', '職員', '', '常勤', { 入れる番: ['2', '3'] });
+    add('職員O', '保育補助', 'その他', '補助', '職員', '', 'パート', { 入れる番: ['7(7h)'], 公休数: 9 });
+    add('職員P', '事務員', 'その他', '事務', '職員', '', '常勤', { 入れる番: ['5'] });
     const m1 = nextMonth(1), m2 = nextMonth(2);
     const deadline = m1 + '-01';
+    const r = (s, ym, d, t, v) => ({ 職員id: s.id, 年月: ym, 日付: ym + '-' + String(d).padStart(2, '0'), 種別: t, 値: v || '' });
     return {
-      staff, patterns: pats,
+      staff, patterns: defaultPatterns('たの津'), conds, rules: {}, shifts: [],
       months: [
         { id: id(), 園: 'たの津', 年月: m2, 公休数: '9', 状態: '希望受付中', 希望締切: '' },
         { id: id(), 園: 'たの津', 年月: m1, 公休数: '10', 状態: '作成中', 希望締切: deadline },
       ],
       requests: [
-        { 職員id: staff[2].id, 年月: m2, 日付: m2 + '-03', 種別: '休み希望', 値: '' },
-        { 職員id: staff[2].id, 年月: m2, 日付: m2 + '-10', 種別: '有給希望', 値: '' },
-        { 職員id: staff[2].id, 年月: m2, 日付: m2 + '-14', 種別: '時間希望', 値: '16:00まで' },
+        r(b, m2, 3, '休み希望'), r(b, m2, 10, '有給希望'), r(b, m2, 14, '時間希望', '16:00まで'),
+        r(a, m1, 5, '休み希望'), r(a, m1, 6, '休み希望'), r(a, m1, 20, '番希望', '1'),
+        r(b, m1, 12, '休み希望'), r(b, m1, 15, '有給希望'), r(b, m1, 22, '時間希望', '16:00まで'),
+        r(staff[3], m1, 8, '休み希望'), r(staff[5], m1, 19, '休み希望'), r(staff[9], m1, 26, '休み希望'),
       ],
-      comments: [{ 職員id: staff[2].id, 年月: m2, コメント: '6連勤は避けていただけると助かります。', 提出日時: now() }],
+      comments: [
+        { 職員id: b.id, 年月: m2, コメント: '6連勤は避けていただけると助かります。', 提出日時: now() },
+        { 職員id: a.id, 年月: m1, コメント: '全て1番希望です。', 提出日時: now() },
+      ],
       sessions: {},
     };
   }
@@ -114,13 +139,18 @@
     getBootstrap(db, p, me) {
       const garden = (isCreator(me) && p.garden) ? p.garden : me.園;
       reqGarden(me, garden);
+      if (!db.patterns.some(x => x.園 === garden)) db.patterns.push(...defaultPatterns(garden));
       const res = {
         me: pub(me), garden, gardens: me.権限 === '管理者' ? GARDENS : [me.園],
         months: db.months.filter(m => m.園 === garden).sort((a, b) => a.年月 < b.年月 ? 1 : -1),
         patterns: db.patterns.filter(x => x.園 === garden).sort(byOrder),
         constants: { ROLES, PLACEMENTS, MONTH_STATES, REQ_TYPES },
       };
-      if (isCreator(me)) res.staff = db.staff.filter(s => s.園 === garden).sort(byOrder).map(pub);
+      if (isCreator(me)) {
+        res.staff = db.staff.filter(s => s.園 === garden).sort(byOrder).map(pub);
+        res.rules = db.rules[garden] || null;
+        res.conds = {}; res.staff.forEach(s => { if (db.conds[s.id]) res.conds[s.id] = db.conds[s.id]; });
+      }
       return res;
     },
     getMyRequests(db, p, me) {
@@ -131,7 +161,38 @@
         staff: pub(t), month, editable: isCreator(me) ? !!month : canStaffEdit(month),
         requests: db.requests.filter(r => r.職員id === t.id && r.年月 === p.month).map(({ 日付, 種別, 値 }) => ({ 日付, 種別, 値 })),
         comment: c ? c.コメント : '', submittedAt: c ? c.提出日時 : '', holidays: holidays(p.month),
+        shifts: month && month.状態 === '確定' ? db.shifts.filter(x => x.職員id === t.id && x.年月 === p.month).map(({ 日付, 記号, 調整 }) => ({ 日付, 記号, 調整 })) : [],
       };
+    },
+    getShiftData(db, p, me) {
+      reqCreator(me);
+      const garden = p.garden || me.園; reqGarden(me, garden);
+      const staff = db.staff.filter(s => s.園 === garden).sort(byOrder);
+      const ids = staff.map(s => s.id);
+      const conds = {}; ids.forEach(i => { if (db.conds[i]) conds[i] = db.conds[i]; });
+      return {
+        month: db.months.find(m => m.園 === garden && m.年月 === p.month) || null,
+        staff: staff.map(pub),
+        patterns: db.patterns.filter(x => x.園 === garden).sort(byOrder),
+        shifts: db.shifts.filter(x => ids.includes(x.職員id) && x.年月 === p.month),
+        requests: db.requests.filter(r => ids.includes(r.職員id) && r.年月 === p.month),
+        comments: db.comments.filter(r => ids.includes(r.職員id) && r.年月 === p.month),
+        rules: db.rules[garden] || null, conds, holidays: holidays(p.month),
+      };
+    },
+    saveShifts(db, p, me) {
+      reqCreator(me);
+      const garden = p.garden || me.園; reqGarden(me, garden);
+      const ids = db.staff.filter(s => s.園 === garden).map(s => s.id);
+      db.shifts = db.shifts.filter(x => !(ids.includes(x.職員id) && x.年月 === p.month))
+        .concat((p.cells || []).filter(c => ids.includes(c.職員id) && c.記号).map(c => ({ 職員id: c.職員id, 年月: p.month, 日付: c.日付, 記号: c.記号, 調整: c.調整 || '' })));
+      return { savedAt: now(), count: (p.cells || []).length };
+    },
+    saveRules(db, p, me) { reqCreator(me); const g = p.garden || me.園; reqGarden(me, g); db.rules[g] = p.rules; return true; },
+    saveStaffCond(db, p, me) {
+      reqCreator(me);
+      const s = db.staff.find(x => x.id === p.id); if (!s) fail('職員が見つかりません');
+      reqGarden(me, s.園); db.conds[s.id] = p.cond || {}; return true;
     },
     saveRequests(db, p, me) {
       const t = target(db, me, p.staffId);

@@ -155,6 +155,69 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .cmt-name{font-size:12px;font-weight:700;margin-bottom:3px}
 .cmt-text{font-size:13px;line-height:1.6;white-space:pre-wrap}
 
+/* シフト表 */
+#app.wide{max-width:none}
+.fixed-shift{font-size:16px;font-weight:700;color:var(--tx);line-height:1.1}
+.sh-toolbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:4px 12px 8px}
+.sh-spacer{flex:1}
+.sh-toolbar select.sh-state{width:auto;padding:5px 8px;font-size:13px}
+.issue-btn{gap:4px}
+.dot-e{color:var(--rd)}.dot-w{color:var(--gd)}
+.issue-list{max-height:220px;overflow-y:auto}
+.issue{display:flex;gap:6px;align-items:flex-start;padding:7px 12px;border-bottom:0.5px solid var(--br);font-size:12px;cursor:pointer;line-height:1.5}
+.issue i{font-size:15px;flex-shrink:0;margin-top:1px}
+.issue.error i{color:var(--rd)}.issue.warn i{color:var(--gd)}.issue.ok i{color:var(--gr)}
+.issue:hover{background:var(--bg3)}
+.sh-wrap{max-height:none;margin-bottom:6px}
+.sh-tbl{font-size:12px}
+.sh-tbl th,.sh-tbl td{min-width:28px;height:28px;padding:2px 3px}
+.sh-tbl thead th{line-height:1.15}
+.sh-tbl .closed{background:var(--rd-l)}
+.sh-tbl .sat{background:var(--bl-l)}
+.sh-tbl .name-cell{min-width:110px;max-width:130px;line-height:1.2}
+.sh-tbl .name-cell .nm{font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.sh-tbl .name-cell .cls{font-size:10px;color:var(--tx3)}
+.sh-tbl td.cell{cursor:pointer;position:relative;font-weight:700}
+.sh-tbl td.cell:hover{outline:1px solid var(--gr-b);outline-offset:-1px}
+.sh-tbl td.k-work{color:var(--tx)}
+.sh-tbl td.k-off{color:var(--tx3);font-weight:400}
+.sh-tbl td.k-req{color:var(--rd)}
+.sh-tbl td.k-paid{color:var(--gr2)}
+.sh-tbl td.k-half,.sh-tbl td.k-sp{color:#9A7A30}
+.sh-tbl td.k-unk{color:var(--tx3);font-style:italic}
+.sh-tbl td.f-err{box-shadow:inset 0 0 0 2px var(--rd)}
+.sh-tbl td.f-warn{box-shadow:inset 0 0 0 2px var(--gd)}
+.sh-tbl td.sel{box-shadow:inset 0 0 0 3px var(--bl)!important;background:#fff}
+.sh-tbl .ghost{color:var(--tx3);font-weight:400;opacity:.7}
+.req-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--rd);vertical-align:middle}
+.sh-tbl td.cell .req-dot{position:absolute;top:2px;right:2px;width:5px;height:5px}
+.sh-tbl .sum{background:var(--bg2);font-weight:400;color:var(--tx2)}
+.sh-tbl .sum-h{background:var(--gr-l)!important;font-size:11px}
+.sh-tbl .sum-first{border-left:2px solid var(--gr-b)}
+.sh-tbl .bad{color:var(--rd);font-weight:700}
+.sh-tbl .tight{color:#9A7A30;font-weight:700}
+.sh-tbl tr.foot td{background:var(--bg);font-size:11px;color:var(--tx2)}
+.sh-tbl tr.foot td.sticky{background:var(--bg3);font-weight:500;color:var(--tx)}
+.sh-tbl tr.foot-top td{border-top:2px solid var(--gr-b)}
+.sh-tbl tr.foot-judge td{font-weight:700}
+.st-e{color:var(--rd);font-weight:700}.st-w{color:#9A7A30;font-weight:700}.st-o{color:var(--gr)}
+.palette{position:fixed;left:0;right:0;bottom:var(--nav-h);background:var(--bg2);border-top:2px solid var(--gr);box-shadow:0 -2px 8px rgba(0,0,0,.08);padding:8px 12px;z-index:50}
+.pal-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;margin-bottom:6px}
+.pal-flag{font-size:11px;border-radius:4px;padding:1px 6px}
+.pal-flag.error{background:var(--rd-l);color:var(--rd)}.pal-flag.warn{background:var(--gd-l);color:#7A5E20}
+.pal-btns{display:flex;gap:5px;flex-wrap:wrap}
+.pal-btn{min-width:40px;padding:8px 6px;border:1px solid var(--br2);background:#fff;border-radius:var(--r-sm);font-weight:700;cursor:pointer}
+.pal-btn.on{background:var(--bl);color:#fff;border-color:var(--bl)}
+.pal-btn.pal-off{background:var(--bg3)}
+.pal-btn.pal-adj{background:var(--gd-l);font-weight:500}
+.pal-btn.pal-clear{background:var(--bg2);color:var(--rd)}
+.dd-tbl td,.dd-tbl th{min-width:40px}
+.dd-tbl tr.bad-row td{background:var(--rd-l)}
+.rule-sec{font-size:13px;font-weight:700;color:var(--gr2);border-bottom:1px solid var(--gr-b);padding-bottom:4px;margin:16px 0 10px}
+.kid-row,.rate-row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.kid-row .input:nth-child(1){flex:2}.kid-row .input:nth-child(2){flex:2}.kid-row .input:nth-child(3){flex:1}
+.rate-row .input{flex:1}
+
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--tx);color:#fff;padding:10px 16px;border-radius:20px;font-size:13px;z-index:200;max-width:90%;text-align:center}
 
 @media (min-width:700px){
@@ -169,8 +232,10 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 </head>
 <body>
 <div id="app"></div>
-<script src="mock.js?v=2"></script>
-<script src="api.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="rules.js?v=4"></script>
+<script src="mock.js?v=4"></script>
+<script src="api.js?v=4"></script>
+<script src="app.js?v=4"></script>
+<script src="shift.js?v=4"></script>
 </body>
 </html>

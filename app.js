@@ -93,6 +93,7 @@ async function loadBoot() {
     pickDefaultMonth();
     if (S.nav === 'request') await loadRequests();
     else if (S.nav === 'overview') await loadOverview();
+    else if (S.nav === 'shift') await loadShift();
     else render();
   } catch (e) {
     S.loading = false;
@@ -170,16 +171,21 @@ function go(nav) {
     if (!confirm('提出していない変更があります。移動すると変更は消えます。よろしいですか？')) return;
     S.req.dirty = false;
   }
+  if (S.nav === 'shift' && SH.dirty && nav !== 'shift') {
+    if (!confirm('保存していないシフトの変更があります。移動すると変更は消えます。よろしいですか？')) return;
+    SH.dirty = false;
+  }
   S.nav = nav;
   if (nav === 'request') loadRequests();
   else if (nav === 'overview') loadOverview();
+  else if (nav === 'shift') loadShift();
   else render();
 }
 
 async function switchGarden(g) {
-  if (S.req.dirty && !confirm('提出していない変更があります。園を切り替えますか？')) { render(); return; }
-  S.garden = g; S.req.staffId = ''; S.req.dirty = false;
-  S.req.month = ''; S.ov.month = '';
+  if ((S.req.dirty || SH.dirty) && !confirm('保存していない変更があります。園を切り替えますか？')) { render(); return; }
+  S.garden = g; S.req.staffId = ''; S.req.dirty = false; SH.dirty = false;
+  S.req.month = ''; S.ov.month = ''; SH.month = '';
   await loadBoot();
 }
 
@@ -197,8 +203,10 @@ function render() {
     case 'overview': body = overviewHTML(); break;
     case 'staff':    body = staffHTML(); break;
     case 'settings': body = settingsHTML(); break;
+    case 'shift':    body = shiftHTML(); break;
   }
-  const titles = { request: 'シフト希望', overview: '希望一覧', staff: '職員', settings: '設定' };
+  const titles = { request: 'シフト希望', overview: '希望一覧', staff: '職員', settings: '設定', shift: 'シフト表' };
+  app.classList.toggle('wide', S.nav === 'shift');
   // 描き直してもスクロール位置が戻らないように保存しておく
   const prev = $('#main');
   const keep = prev && prev.dataset.nav === S.nav ? prev.scrollTop : 0;
@@ -221,7 +229,7 @@ function hdrHTML(title) {
 
 function navHTML() {
   const items = [['request', 'ti-calendar-heart', '希望提出']];
-  if (isCreator()) items.push(['overview', 'ti-table', '希望一覧'], ['staff', 'ti-users', '職員']);
+  if (isCreator()) items.push(['overview', 'ti-table', '希望一覧'], ['shift', 'ti-calendar-stats', 'シフト表'], ['staff', 'ti-users', '職員']);
   items.push(['settings', 'ti-settings', '設定']);
   return `<div class="bottom-nav">${items.map(([k, ic, l]) =>
     `<button class="nav-btn ${S.nav === k ? 'active' : ''}" onclick="go('${k}')"><i class="ti ${ic}"></i>${l}</button>`).join('')}</div>`;
@@ -325,6 +333,8 @@ function requestBodyHTML() {
   } else if (m.希望締切) {
     info += `<div class="alert alert-info"><i class="ti ti-clock"></i><div>締切：<b>${fmtMD(m.希望締切)}（${WD[weekday(m.希望締切)]}）</b>まで</div></div>`;
   }
+  const fixed = {}; (d.shifts || []).forEach(x => fixed[x.日付] = x);
+  if (d.shifts && d.shifts.length) info = `<div class="alert alert-info" style="background:var(--gr-l);color:var(--gr2)"><i class="ti ti-calendar-check"></i><div>この月のシフトが確定しました。カレンダーの大きな記号が確定したシフトです。</div></div>` + info;
   if (d.submittedAt) info += `<div class="muted" style="padding:0 12px 6px">最終提出：${fmtDateTime(d.submittedAt)}${R.dirty ? '　<b style="color:var(--rd)">● 未提出の変更あり</b>' : ''}</div>`;
   else if (R.dirty) info += `<div class="muted" style="padding:0 12px 6px"><b style="color:var(--rd)">● まだ提出していません</b></div>`;
 
@@ -341,6 +351,7 @@ function requestBodyHTML() {
     cells += `<div class="${cls}" ${editable ? `onclick="openDaySheet('${ds}')"` : ''}>
       <div class="cal-n">${day}</div>
       ${hol[ds] ? `<div class="cal-hol">${esc(hol[ds])}</div>` : ''}
+      ${fixed[ds] ? `<div class="fixed-shift">${esc(fixed[ds].記号)}${Number(fixed[ds].調整) ? (Number(fixed[ds].調整) > 0 ? '+' : '') + Number(fixed[ds].調整) : ''}</div>` : ''}
       ${mk ? `<div class="mark ${mk.cls}" title="${esc(mk.full)}">${esc(mk.text)}</div>` : ''}
     </div>`;
   }
@@ -602,7 +613,8 @@ function staffHTML() {
   const list = S.boot.staff || [];
   const rows = list.map(s => `<div class="row tap" onclick="openStaffSheet('${esc(s.id)}')">
       <div class="row-main"><div class="row-title">${esc(s.職員名)} ${s.権限 !== '職員' ? `<span class="badge b-role">${esc(s.権限)}</span>` : ''}</div>
-      <div class="row-sub">${esc([s.職種名, s.配置区分, s.担当クラス, s.雇用形態].filter(Boolean).join('・'))}</div></div>
+      <div class="row-sub">${esc([s.職種名, s.配置区分, s.担当クラス, s.雇用形態].filter(Boolean).join('・'))}</div>
+      ${condSummary(s.id) ? `<div class="row-sub" style="color:var(--bl)"><i class="ti ti-list-check"></i> ${esc(condSummary(s.id))}</div>` : ''}</div>
       ${s.PIN設定済み ? '' : '<span class="badge b-open">PIN未設定</span>'}
       <i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`).join('');
   return `<div class="page-narrow">
@@ -612,6 +624,20 @@ function staffHTML() {
     <div class="card">${rows || '<div class="empty">まだ登録されていません</div>'}</div>
     <div class="note" style="padding:0 14px">並び順は、希望一覧と「Excel貼り付け用にコピー」の行の順番になります。勤務表の行の順番と合わせてください。</div>
   </div>`;
+}
+
+function condSummary(sid) {
+  const c = (S.boot.conds || {})[sid];
+  if (!c) return '';
+  const out = [];
+  if (c.入れる番 && c.入れる番.length) out.push(c.入れる番.join('・') + 'のみ');
+  if (c.固定休 && c.固定休.length) out.push(c.固定休.map(i => WD[i]).join('') + '曜休み');
+  if (c.公休数 !== undefined) out.push('公休' + c.公休数 + '日');
+  if (c.連勤上限) out.push(c.連勤上限 + '連勤まで');
+  if (c.月時間下限) out.push(c.月時間下限 + 'h以上');
+  if (c.月時間上限) out.push(c.月時間上限 + 'h以下');
+  if (c.月給与上限) out.push('月' + Number(c.月給与上限).toLocaleString() + '円まで');
+  return out.join('／');
 }
 
 function openStaffSheet(id) {
@@ -640,6 +666,7 @@ function staffSheetHTML() {
     <div class="note" style="margin-bottom:12px">配置区分：保育士／みなし保育士（看護師・准看護師で保育士として数える人）／子育て支援員／加算職員（看護師（加算）など、配置に数えない人）／その他（調理・事務など）。<br>権限：「作成者」は希望一覧・職員・設定を操作できます。</div>
     <button class="btn btn-green btn-block" id="staffSave" onclick="saveStaffForm()"><i class="ti ti-check"></i>保存</button>
     ${s.id ? `<div class="btn-row" style="margin-top:10px">
+      <button class="btn btn-ghost" style="flex:1" onclick="openCondSheet('${esc(s.id)}')"><i class="ti ti-list-check"></i>個人条件</button>
       <button class="btn btn-ghost" style="flex:1" onclick="resetStaffPin()"><i class="ti ti-key"></i>PINを設定・リセット</button>
       ${isSelf ? '' : `<button class="btn btn-danger" style="flex:1" onclick="deleteStaffForm()"><i class="ti ti-trash"></i>削除</button>`}
     </div>` : ''}`;
@@ -702,7 +729,12 @@ function settingsHTML() {
           <div class="row-sub">公休 ${esc(m.公休数 || '-')}日${m.希望締切 ? '・締切 ' + fmtMD(m.希望締切) : ''}</div></div>
           <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(m.状態)}</span><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`).join('')
         || '<div class="empty">まだありません</div>'}</div>
-      <div class="note" style="padding:0 14px 4px">状態を「希望受付中」にすると、職員が希望を提出できるようになります。締切を過ぎるか「作成中」「確定」にすると、職員は変更できなくなります（作成者は代理入力で変更できます）。</div>`;
+      <div class="note" style="padding:0 14px 4px">状態を「希望受付中」にすると、職員が希望を提出できるようになります。締切を過ぎるか「作成中」「確定」にすると、職員は変更できなくなります（作成者は代理入力で変更できます）。「確定」にすると、職員が自分のシフトを見られるようになります。</div>
+
+      <div class="section"><div class="section-title"><i class="ti ti-adjustments"></i>シフト作成ルール（${esc(S.garden)}）</div></div>
+      <div class="card"><div class="row tap" onclick="openRulesSheet()"><div class="row-main"><div class="row-title">開所時間・配置基準・早番遅番・休憩・園児数</div>
+        <div class="row-sub">${S.boot.rules ? '設定済み' : '初期値（たの津の勤務表をもとにした値）'}</div></div><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div></div>
+      <div class="note" style="padding:0 14px 4px">職員ごとの条件（入れる番・固定休・労働時間など）は、職員タブで各職員の「個人条件」から設定します。</div>`;
 
     const pats = S.boot.patterns || [];
     html += `<div class="section" style="display:flex;justify-content:space-between;align-items:center">
@@ -828,6 +860,10 @@ function sheetHTML() {
     case 'pin':     inner = pinSheetHTML(); break;
     case 'month':   inner = monthSheetHTML(); break;
     case 'pattern': inner = patternSheetHTML(); break;
+    case 'gen':     inner = genSheetHTML(); break;
+    case 'daydetail': inner = dayDetailHTML(); break;
+    case 'rules':   inner = rulesSheetHTML(); break;
+    case 'cond':    inner = condSheetHTML(); break;
   }
   return `<div class="overlay" onclick="if(event.target===this)closeSheet()"><div class="sheet">${inner}</div></div>`;
 }

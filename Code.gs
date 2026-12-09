@@ -23,6 +23,9 @@ const SH = {
   REQUEST : 'シフト希望',
   COMMENT : '希望コメント',
   SESSION : 'セッション',
+  SHIFT   : 'シフト',
+  RULE    : '園ルール',
+  COND    : '職員条件',
 };
 
 const SCHEMAS = {
@@ -32,6 +35,9 @@ const SCHEMAS = {
   [SH.REQUEST]: ['id','園','年月','職員id','日付','種別','値','作成日時','更新日時','削除フラグ'],
   [SH.COMMENT]: ['id','園','年月','職員id','コメント','提出日時','作成日時','更新日時','削除フラグ'],
   [SH.SESSION]: ['token','職員id','有効期限','作成日時'],
+  [SH.SHIFT]  : ['id','園','年月','職員id','日付','記号','調整','作成日時','更新日時','削除フラグ'],
+  [SH.RULE]   : ['id','園','ルール','更新日時'],          // id = 園名
+  [SH.COND]   : ['id','園','条件','更新日時'],            // id = 職員id
 };
 
 const ROLES        = ['職員', '作成者', '管理者'];
@@ -80,6 +86,10 @@ function doPost(e) {
         case 'deletePattern' : data = deletePattern(me, p);       break;
         case 'seedPatterns'  : data = seedPatterns(me, p);        break;
         case 'saveMonth'     : data = saveMonth(me, p);           break;
+        case 'getShiftData'  : data = getShiftData(me, p);        break;
+        case 'saveShifts'    : data = saveShifts(me, p);          break;
+        case 'saveRules'     : data = saveRules(me, p);           break;
+        case 'saveStaffCond' : data = saveStaffCond(me, p);       break;
         default: throw new Error('unknown action: ' + action);
       }
     }
@@ -102,8 +112,18 @@ function json(obj) {
 let _ss = null;
 function ss() { return _ss || (_ss = SpreadsheetApp.openById(SHEET_ID)); }
 function sh(name) {
-  const s = ss().getSheetByName(name);
-  if (!s) throw new Error('シート「' + name + '」がありません。setupSheets を実行してください');
+  let s = ss().getSheetByName(name);
+  if (!s) s = createSheet(name);  // 新しく増えたシートは自動で作る
+  return s;
+}
+function createSheet(name) {
+  const headers = SCHEMAS[name];
+  if (!headers) throw new Error('シート「' + name + '」がありません');
+  const s = ss().insertSheet(name);
+  s.getRange(1, 1, s.getMaxRows(), Math.max(s.getMaxColumns(), headers.length)).setNumberFormat('@');
+  s.getRange(1, 1, 1, headers.length).setValues([headers])
+    .setBackground('#6A8F6A').setFontColor('#fff').setFontWeight('bold');
+  s.setFrozenRows(1);
   return s;
 }
 function now() { return new Date().toISOString(); }
@@ -285,7 +305,12 @@ function getBootstrap(me, p) {
   requireGarden(me, garden);
   const months = readActive(SH.MONTH).filter(m => m.園 === garden)
     .sort((a, b) => a.年月 < b.年月 ? 1 : -1);
-  const patterns = readActive(SH.PATTERN).filter(x => x.園 === garden).sort(byOrder);
+  let patterns = readActive(SH.PATTERN).filter(x => x.園 === garden).sort(byOrder);
+  if (!patterns.length) {
+    // 勤務パターンがまだない園には、勤務表サンプルのパターンを自動で入れる
+    withLock(() => { if (!readActive(SH.PATTERN).some(y => y.園 === garden)) insertDefaultPatterns(garden); });
+    patterns = readActive(SH.PATTERN).filter(x => x.園 === garden).sort(byOrder);
+  }
   const res = {
     me: publicStaff(me),
     garden,
@@ -295,7 +320,13 @@ function getBootstrap(me, p) {
     constants: { ROLES, PLACEMENTS, MONTH_STATES, REQ_TYPES },
   };
   if (isCreator(me)) {
-    res.staff = readActive(SH.STAFF).filter(s => s.園 === garden).sort(byOrder).map(publicStaff);
+    const staff = readActive(SH.STAFF).filter(s => s.園 === garden).sort(byOrder);
+    res.staff = staff.map(publicStaff);
+    const ids = {}; staff.forEach(s => ids[s.id] = true);
+    const rule = readAll(SH.RULE).find(r => r.id === garden);
+    res.rules = rule ? parseJSON(rule.ルール, null) : null;
+    res.conds = {};
+    readAll(SH.COND).forEach(r => { if (ids[r.id]) res.conds[r.id] = parseJSON(r.条件, {}); });
   }
   return res;
 }
@@ -333,6 +364,10 @@ function getMyRequests(me, p) {
   const requests = readActive(SH.REQUEST).filter(r => r.職員id === target.id && r.年月 === ym)
     .map(r => ({ 日付: r.日付, 種別: r.種別, 値: r.値 }));
   const c = readActive(SH.COMMENT).find(r => r.職員id === target.id && r.年月 === ym);
+  // 確定した月は、本人の確定シフトも返す
+  const shifts = (month && month.状態 === '確定')
+    ? readActive(SH.SHIFT).filter(r => r.職員id === target.id && r.年月 === ym).map(r => ({ 日付: r.日付, 記号: r.記号, 調整: r.調整 }))
+    : [];
   return {
     staff: publicStaff(target),
     month: month || null,
@@ -341,7 +376,88 @@ function getMyRequests(me, p) {
     comment: c ? c.コメント : '',
     submittedAt: c ? c.提出日時 : '',
     holidays: getHolidays(ym),
+    shifts,
   };
+}
+
+// ============================================================
+//  シフト表（作成者）
+// ============================================================
+function parseJSON(s, def) { try { return s ? JSON.parse(s) : def; } catch (_) { return def; } }
+
+function getShiftData(me, p) {
+  requireCreator(me);
+  const garden = p.garden || me.園;
+  requireGarden(me, garden);
+  const ym = String(p.month);
+  const staff = readActive(SH.STAFF).filter(s => s.園 === garden).sort(byOrder);
+  const ids = {}; staff.forEach(s => ids[s.id] = true);
+  const rule = readAll(SH.RULE).find(r => r.id === garden);
+  const conds = {};
+  readAll(SH.COND).forEach(r => { if (ids[r.id]) conds[r.id] = parseJSON(r.条件, {}); });
+  return {
+    month: findMonth(garden, ym) || null,
+    staff: staff.map(publicStaff),
+    patterns: readActive(SH.PATTERN).filter(x => x.園 === garden).sort(byOrder),
+    shifts: readActive(SH.SHIFT).filter(r => r.園 === garden && r.年月 === ym)
+      .map(r => ({ 職員id: r.職員id, 日付: r.日付, 記号: r.記号, 調整: r.調整 })),
+    requests: readActive(SH.REQUEST).filter(r => r.園 === garden && r.年月 === ym)
+      .map(r => ({ 職員id: r.職員id, 日付: r.日付, 種別: r.種別, 値: r.値 })),
+    comments: readActive(SH.COMMENT).filter(r => r.園 === garden && r.年月 === ym)
+      .map(r => ({ 職員id: r.職員id, コメント: r.コメント, 提出日時: r.提出日時 })),
+    rules: rule ? parseJSON(rule.ルール, null) : null,
+    conds,
+    holidays: getHolidays(ym),
+  };
+}
+
+function saveShifts(me, p) {
+  requireCreator(me);
+  const garden = p.garden || me.園;
+  requireGarden(me, garden);
+  const ym = String(p.month);
+  if (!/^\d{4}-\d{2}$/.test(ym)) fail('年月の形式がまちがっています');
+  if (!findMonth(garden, ym)) fail('この月はまだ登録されていません');
+  const ids = {};
+  readActive(SH.STAFF).filter(s => s.園 === garden).forEach(s => ids[s.id] = true);
+  const ts = now();
+  const rows = (Array.isArray(p.cells) ? p.cells : []).filter(c =>
+    ids[c.職員id] && String(c.日付 || '').slice(0, 7) === ym && /^\d{4}-\d{2}-\d{2}$/.test(c.日付) && String(c.記号 || '') !== ''
+  ).map(c => ({
+    id: newId(), 園: garden, 年月: ym, 職員id: c.職員id, 日付: c.日付,
+    記号: String(c.記号).slice(0, 20), 調整: String(c.調整 || '').slice(0, 6),
+    作成日時: ts, 更新日時: ts, 削除フラグ: '',
+  }));
+  withLock(() => replaceRows(SH.SHIFT, r => r.園 === garden && r.年月 === ym, rows));
+  return { savedAt: ts, count: rows.length };
+}
+
+function upsertJSON(name, id, garden, field, value) {
+  const json = JSON.stringify(value || {});
+  if (json.length > 40000) fail('設定が大きすぎます');
+  withLock(() => {
+    const cur = readAll(name).find(r => r.id === String(id));
+    const obj = { 園: garden, 更新日時: now() }; obj[field] = json;
+    if (cur) updateById(name, id, obj);
+    else appendObjects(name, [Object.assign({ id: String(id) }, obj)]);
+  });
+}
+
+function saveRules(me, p) {
+  requireCreator(me);
+  const garden = p.garden || me.園;
+  requireGarden(me, garden);
+  upsertJSON(SH.RULE, garden, garden, 'ルール', p.rules);
+  return true;
+}
+
+function saveStaffCond(me, p) {
+  requireCreator(me);
+  const s = readActive(SH.STAFF).find(x => x.id === String(p.id));
+  if (!s) fail('職員が見つかりません');
+  requireGarden(me, s.園);
+  upsertJSON(SH.COND, s.id, s.園, '条件', p.cond);
+  return true;
 }
 
 function saveRequests(me, p) {
@@ -532,30 +648,37 @@ function seedPatterns(me, p) {
   requireGarden(me, garden);
   return withLock(() => {
     if (readActive(SH.PATTERN).some(y => y.園 === garden)) fail('この園にはすでに勤務パターンがあります');
-    const base = [
-      ['1', '勤務', '07:00', '16:00', '8', ''],
-      ['2', '勤務', '07:30', '16:30', '8', ''],
-      ['3', '勤務', '08:00', '17:00', '8', ''],
-      ['3(6h)', '勤務', '08:00', '14:00', '6', ''],
-      ['4', '勤務', '08:30', '17:30', '8', ''],
-      ['5', '勤務', '09:00', '18:00', '8', ''],
-      ['6', '勤務', '09:30', '18:30', '8', ''],
-      ['6(6h)', '勤務', '09:30', '15:30', '6', ''],
-      ['7', '勤務', '10:00', '19:00', '8', '1'],
-      ['7(7h)', '勤務', '10:00', '18:00', '7', ''],
-      ['8', '勤務', '10:30', '19:30', '8', '1'],
-      ['9', '勤務', '11:00', '20:00', '8', '1'],
-      ['休', '公休', '', '', '', ''],
-      ['×', '希望休', '', '', '', ''],
-      ['有', '有給', '', '', '', ''],
-      ['半', '半休', '', '', '', ''],
-    ];
-    appendObjects(SH.PATTERN, base.map((b, i) => ({
-      id: newId(), 園: garden, 記号: b[0], 種別: b[1], 開始: b[2], 終了: b[3], 実働時間: b[4],
-      遅番フラグ: b[5], 表示色: '', 並び順: String(i + 1), 作成日時: now(), 更新日時: now(), 削除フラグ: '',
-    })));
-    return { count: base.length };
+    return { count: insertDefaultPatterns(garden) };
   });
+}
+
+// 勤務表サンプル（たの津 4月）の凡例。rules.js の DEFAULT_PATTERNS と同じ内容
+const DEFAULT_PATTERNS = [
+  ['1', '勤務', '07:00', '16:00', '8', ''],
+  ['2', '勤務', '07:30', '16:30', '8', ''],
+  ['3', '勤務', '08:00', '17:00', '8', ''],
+  ['3(6h)', '勤務', '08:00', '14:00', '6', ''],
+  ['4', '勤務', '08:30', '17:30', '8', ''],
+  ['5', '勤務', '09:00', '18:00', '8', ''],
+  ['6', '勤務', '09:30', '18:30', '8', ''],
+  ['6(6h)', '勤務', '09:30', '15:30', '6', ''],
+  ['7', '勤務', '10:00', '19:00', '8', '1'],
+  ['7(7h)', '勤務', '10:00', '18:00', '7', ''],
+  ['8', '勤務', '10:30', '19:30', '8', '1'],
+  ['9', '勤務', '11:00', '20:00', '8', '1'],
+  ['休', '公休', '', '', '', ''],
+  ['×', '希望休', '', '', '', ''],
+  ['有', '有給', '', '', '', ''],
+  ['半', '半休', '', '', '', ''],
+  ['夏', '特別休暇', '', '', '', ''],
+];
+
+function insertDefaultPatterns(garden) {
+  appendObjects(SH.PATTERN, DEFAULT_PATTERNS.map((b, i) => ({
+    id: newId(), 園: garden, 記号: b[0], 種別: b[1], 開始: b[2], 終了: b[3], 実働時間: b[4],
+    遅番フラグ: b[5], 表示色: '', 並び順: String(i + 1), 作成日時: now(), 更新日時: now(), 削除フラグ: '',
+  })));
+  return DEFAULT_PATTERNS.length;
 }
 
 // ============================================================
