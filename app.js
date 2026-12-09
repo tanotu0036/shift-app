@@ -751,7 +751,7 @@ function settingsHTML() {
           <div class="row-main"><div class="row-title">${esc(p.記号)} <span class="muted">${esc(p.種別)}</span>${p.遅番フラグ ? ' <span class="badge b-role">遅番</span>' : ''}</div>
           <div class="row-sub">${p.開始 ? esc(p.開始) + '〜' + esc(p.終了) : ''}${p.実働時間 ? '（実働' + esc(p.実働時間) + 'h）' : ''}</div></div>
           <i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`).join('')
-        || `<div class="card-pad"><div class="note" style="margin-bottom:8px">まだありません。たの津の勤務表（1番〜9番・6h/7h勤務・休・×・有・半）を初期データとして入れられます。</div>
+        || `<div class="card-pad"><div class="note" style="margin-bottom:8px">まだありません。たの津の勤務表（1番〜10番・6h/7h勤務・休・×・有・半）を初期データとして入れられます。</div>
             <button class="btn btn-green btn-sm" onclick="seedPatternsBtn(this)"><i class="ti ti-wand"></i>初期パターンを入れる</button></div>`}</div>
       <div class="note" style="padding:0 14px 4px">職員が「番の希望」を出すときに、種別「勤務」のパターンが選択肢になります。</div>`;
   }
