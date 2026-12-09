@@ -1,0 +1,60 @@
+// ============================================================
+//  GAS API クライアント
+//  すべて POST（text/plain でCORSプリフライト回避）
+//  ・ログイントークンはURLに載せず、本文に入れる
+//  ・URL に ?mock=1 を付けると、ブラウザ内のテストデータ（mock.js）で動く
+// ============================================================
+
+const API_URL = 'ここにGASのウェブアプリURLを入れる';
+
+const USE_MOCK = /[?&]mock=1/.test(location.search) || !/^https:\/\//.test(API_URL);
+
+async function apiPost(action, body = {}) {
+  const token = localStorage.getItem('shift_token') || '';
+  const payload = { action, token, ...body };
+  let data;
+  if (USE_MOCK) {
+    data = await window.MockBackend.handle(payload);
+  } else {
+    const res = await fetch(API_URL, {
+      method : 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body   : JSON.stringify(payload),
+    });
+    data = await res.json();
+  }
+  if (!data.ok) {
+    const err = new Error(data.error || 'APIエラー');
+    err.code = data.code || '';
+    throw err;
+  }
+  return data.data;
+}
+
+const AuthAPI = {
+  loginList : ()                    => apiPost('getLoginList'),
+  login     : (staffId, pin)        => apiPost('login', { staffId, pin }),
+  logout    : ()                    => apiPost('logout'),
+  changePin : (oldPin, newPin)      => apiPost('changePin', { oldPin, newPin }),
+};
+const BootAPI = {
+  get       : (garden)              => apiPost('getBootstrap', { garden }),
+};
+const RequestAPI = {
+  get       : (month, staffId)      => apiPost('getMyRequests', { month, staffId }),
+  save      : (month, entries, comment, staffId) => apiPost('saveRequests', { month, entries, comment, staffId }),
+  overview  : (garden, month)       => apiPost('getOverview', { garden, month }),
+};
+const StaffAPI = {
+  save      : (staff)               => apiPost('saveStaff', { staff }),
+  delete    : (id)                  => apiPost('deleteStaff', { id }),
+  resetPin  : (id, pin)             => apiPost('resetPin', { id, pin }),
+};
+const PatternAPI = {
+  save      : (pattern)             => apiPost('savePattern', { pattern }),
+  delete    : (id)                  => apiPost('deletePattern', { id }),
+  seed      : (garden)              => apiPost('seedPatterns', { garden }),
+};
+const MonthAPI = {
+  save      : (monthSetting)        => apiPost('saveMonth', { monthSetting }),
+};

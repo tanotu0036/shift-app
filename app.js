@@ -1,0 +1,841 @@
+// ============================================================
+//  保育園 シフト管理アプリ — フロントエンド（フェーズ1）
+//  ・ログイン（園 → 名前 → PIN）
+//  ・シフト希望の提出（職員）／代理入力（作成者）
+//  ・希望一覧・書き出し／職員管理／月設定／勤務パターン（作成者）
+// ============================================================
+
+const S = {
+  token: localStorage.getItem('shift_token') || '',
+  boot: null,          // getBootstrap の結果
+  garden: localStorage.getItem('shift_garden') || '',
+  nav: 'request',
+  loading: false,
+  // ログイン
+  login: { list: null, garden: '', staff: null, pin: '', busy: false, error: '' },
+  // 希望提出
+  req: { month: '', staffId: '', data: null, entries: {}, comment: '', dirty: false, busy: false },
+  // 希望一覧
+  ov: { month: '', data: null },
+  // シート（モーダル）
+  sheet: null,
+};
+
+const WD = ['日', '月', '火', '水', '木', '金', '土'];
+const STATE_BADGE = { '準備中': 'b-prep', '希望受付中': 'b-open', '作成中': 'b-make', '確定': 'b-done' };
+
+// ---------- ユーティリティ ----------
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function $(sel) { return document.querySelector(sel); }
+function isCreator() { const r = S.boot && S.boot.me.権限; return r === '作成者' || r === '管理者'; }
+function ymLabel(ym) { if (!ym) return ''; const [y, m] = ym.split('-'); return `${y}年${Number(m)}月`; }
+function daysIn(ym) { const [y, m] = ym.split('-').map(Number); return new Date(y, m, 0).getDate(); }
+function dateStr(ym, d) { return ym + '-' + String(d).padStart(2, '0'); }
+function weekday(ds) { const [y, m, d] = ds.split('-').map(Number); return new Date(y, m - 1, d).getDay(); }
+function fmtDateTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+function fmtMD(ds) { if (!ds) return ''; const [, m, d] = ds.split('-').map(Number); return `${m}/${d}`; }
+
+let toastTimer = null;
+function toast(msg) {
+  let el = $('.toast');
+  if (!el) { el = document.createElement('div'); el.className = 'toast'; document.body.appendChild(el); }
+  el.textContent = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.remove(), 2600);
+}
+
+function handleError(e) {
+  console.error(e);
+  if (e.code === 'AUTH') { doLocalLogout(); toast(e.message); return; }
+  toast(e.message || 'エラーが発生しました');
+}
+
+// 希望の種別 → 表示
+function reqMark(r) {
+  if (!r) return null;
+  switch (r.種別) {
+    case '休み希望': return { cls: 'm-off', tcls: 'c-off', text: '×', full: '休み希望' };
+    case '有給希望': return { cls: 'm-paid', tcls: 'c-paid', text: '有', full: '有給希望' };
+    case '番希望':   return { cls: 'm-pat', tcls: 'c-pat', text: r.値, full: r.値 + '番希望' };
+    case '時間希望': return { cls: 'm-time', tcls: 'c-time', text: r.値 || '時間', full: '時間希望：' + r.値 };
+  }
+  return null;
+}
+// Excelに貼り付けるときの値
+function reqExcel(r) {
+  if (!r) return '';
+  if (r.種別 === '休み希望') return '×';
+  if (r.種別 === '有給希望') return '有';
+  return r.値 || '';
+}
+
+// ============================================================
+//  起動
+// ============================================================
+async function start() {
+  if (!S.token) { await loadLoginList(); return; }
+  await loadBoot();
+}
+
+async function loadBoot() {
+  S.loading = true; render();
+  try {
+    S.boot = await BootAPI.get(S.garden || undefined);
+    S.garden = S.boot.garden;
+    localStorage.setItem('shift_garden', S.garden);
+    S.loading = false;
+    pickDefaultMonth();
+    if (S.nav === 'request') await loadRequests();
+    else if (S.nav === 'overview') await loadOverview();
+    else render();
+  } catch (e) {
+    S.loading = false;
+    handleError(e);
+    render();
+  }
+}
+
+function pickDefaultMonth() {
+  const months = S.boot.months;
+  const open = months.filter(m => m.状態 === '希望受付中').sort((a, b) => a.年月 < b.年月 ? -1 : 1);
+  const def = (open[0] || months[0] || {}).年月 || '';
+  if (!months.some(m => m.年月 === S.req.month)) S.req.month = def;
+  if (!months.some(m => m.年月 === S.ov.month)) S.ov.month = def;
+}
+
+// ============================================================
+//  ログイン
+// ============================================================
+async function loadLoginList() {
+  S.login.list = null; render();
+  try { S.login.list = await AuthAPI.loginList(); }
+  catch (e) { S.login.error = e.message; }
+  render();
+}
+
+function loginPickGarden(g) { S.login.garden = g; S.login.staff = null; S.login.error = ''; render(); }
+function loginPickStaff(id) {
+  const st = S.login.list.staff[S.login.garden].find(s => s.id === id);
+  S.login.staff = st; S.login.pin = ''; S.login.error = ''; render();
+  setTimeout(() => { const el = $('#pin'); if (el) el.focus(); }, 50);
+}
+function loginBack() {
+  if (S.login.staff) S.login.staff = null; else S.login.garden = '';
+  S.login.error = ''; render();
+}
+
+async function doLogin() {
+  const pin = ($('#pin') || {}).value || '';
+  if (!/^\d{4,8}$/.test(pin)) { S.login.error = 'PINは4〜8桁の数字です'; render(); return; }
+  S.login.busy = true; S.login.error = ''; render();
+  try {
+    const res = await AuthAPI.login(S.login.staff.id, pin);
+    S.token = res.token;
+    localStorage.setItem('shift_token', res.token);
+    S.garden = res.me.園;
+    S.login = { list: S.login.list, garden: '', staff: null, pin: '', busy: false, error: '' };
+    S.nav = 'request';
+    await loadBoot();
+  } catch (e) {
+    S.login.busy = false; S.login.error = e.message; render();
+  }
+}
+
+function doLocalLogout() {
+  S.token = ''; S.boot = null;
+  localStorage.removeItem('shift_token');
+  S.req = { month: '', staffId: '', data: null, entries: {}, comment: '', dirty: false, busy: false };
+  S.ov = { month: '', data: null };
+  S.sheet = null;
+  loadLoginList();
+}
+
+async function doLogout() {
+  if (!confirm('ログアウトしますか？')) return;
+  try { await AuthAPI.logout(); } catch (_) {}
+  doLocalLogout();
+}
+
+// ============================================================
+//  ナビゲーション
+// ============================================================
+function go(nav) {
+  if (S.nav === 'request' && S.req.dirty && nav !== 'request') {
+    if (!confirm('提出していない変更があります。移動すると変更は消えます。よろしいですか？')) return;
+    S.req.dirty = false;
+  }
+  S.nav = nav;
+  if (nav === 'request') loadRequests();
+  else if (nav === 'overview') loadOverview();
+  else render();
+}
+
+async function switchGarden(g) {
+  if (S.req.dirty && !confirm('提出していない変更があります。園を切り替えますか？')) { render(); return; }
+  S.garden = g; S.req.staffId = ''; S.req.dirty = false;
+  S.req.month = ''; S.ov.month = '';
+  await loadBoot();
+}
+
+// ============================================================
+//  描画
+// ============================================================
+function render() {
+  const app = $('#app');
+  if (!S.token) { app.innerHTML = loginHTML(); return; }
+  if (!S.boot) { app.innerHTML = hdrHTML('読み込み中') + `<div class="main"><div class="loading"><i class="ti ti-loader-2"></i>読み込み中…</div></div>`; return; }
+
+  let body = '';
+  switch (S.nav) {
+    case 'request':  body = requestHTML(); break;
+    case 'overview': body = overviewHTML(); break;
+    case 'staff':    body = staffHTML(); break;
+    case 'settings': body = settingsHTML(); break;
+  }
+  const titles = { request: 'シフト希望', overview: '希望一覧', staff: '職員', settings: '設定' };
+  // 描き直してもスクロール位置が戻らないように保存しておく
+  const prev = $('#main');
+  const keep = prev && prev.dataset.nav === S.nav ? prev.scrollTop : 0;
+  const tbl = $('.tbl-wrap');
+  const keepTbl = tbl ? [tbl.scrollLeft, tbl.scrollTop] : null;
+  app.innerHTML = hdrHTML(titles[S.nav]) + `<div class="main" id="main" data-nav="${S.nav}">${body}</div>` + navHTML() + sheetHTML();
+  $('#main').scrollTop = keep;
+  const tbl2 = $('.tbl-wrap');
+  if (tbl2 && keepTbl) { tbl2.scrollLeft = keepTbl[0]; tbl2.scrollTop = keepTbl[1]; }
+}
+
+function hdrHTML(title) {
+  const gardens = S.boot ? S.boot.gardens : [];
+  const gsel = gardens.length > 1
+    ? `<select onchange="switchGarden(this.value)">${gardens.map(g => `<option ${g === S.garden ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>`
+    : (S.garden ? `<span style="font-size:12px;opacity:.9">${esc(S.garden)}</span>` : '');
+  const mock = USE_MOCK ? '<span class="mock-badge">テスト</span>' : '';
+  return `<div class="hdr"><div class="hdr-title"><i class="ti ti-calendar-time"></i><span>${esc(title)}</span>${mock}</div>${gsel}</div>`;
+}
+
+function navHTML() {
+  const items = [['request', 'ti-calendar-heart', '希望提出']];
+  if (isCreator()) items.push(['overview', 'ti-table', '希望一覧'], ['staff', 'ti-users', '職員']);
+  items.push(['settings', 'ti-settings', '設定']);
+  return `<div class="bottom-nav">${items.map(([k, ic, l]) =>
+    `<button class="nav-btn ${S.nav === k ? 'active' : ''}" onclick="go('${k}')"><i class="ti ${ic}"></i>${l}</button>`).join('')}</div>`;
+}
+
+// ---------- ログイン画面 ----------
+function loginHTML() {
+  const L = S.login;
+  const mock = USE_MOCK ? `<div class="alert alert-info"><i class="ti ti-flask"></i><div>テストモードです（データはこの端末の中だけ）。<br>たの津「テスト管理者」PIN 1111 ／「職員A」PIN 2222</div></div>` : '';
+  let inner;
+  if (!L.list) {
+    inner = L.error ? `<div class="alert alert-err"><i class="ti ti-alert-circle"></i>${esc(L.error)}</div>` : `<div class="loading"><i class="ti ti-loader-2"></i>読み込み中…</div>`;
+  } else if (!L.garden) {
+    inner = `<div class="section-title"><i class="ti ti-building"></i>園をえらんでください</div>
+      <div class="name-list">${L.list.gardens.map(g => `<button class="name-btn" onclick="loginPickGarden('${esc(g)}')">${esc(g)}</button>`).join('')}</div>`;
+  } else if (!L.staff) {
+    const list = L.list.staff[L.garden] || [];
+    inner = `<button class="btn btn-ghost btn-sm" onclick="loginBack()"><i class="ti ti-chevron-left"></i>${esc(L.garden)}</button>
+      <div class="section-title" style="margin-top:14px"><i class="ti ti-user"></i>名前をえらんでください</div>
+      ${list.length ? `<div class="name-list">${list.map(s => `<button class="name-btn" onclick="loginPickStaff('${esc(s.id)}')">${esc(s.職員名)}</button>`).join('')}</div>`
+        : `<div class="empty">この園の職員はまだ登録されていません</div>`}`;
+  } else {
+    inner = `<button class="btn btn-ghost btn-sm" onclick="loginBack()"><i class="ti ti-chevron-left"></i>${esc(L.garden)}</button>
+      <div class="card card-pad" style="margin:14px 0 0">
+        <div style="font-size:16px;font-weight:700;margin-bottom:12px">${esc(L.staff.職員名)} さん</div>
+        <div class="field"><label>PIN（4〜8桁の数字）</label>
+          <input id="pin" class="input pin-input" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8"
+            onkeydown="if(event.key==='Enter')doLogin()"></div>
+        ${L.error ? `<div class="alert alert-err" style="margin:0 0 10px"><i class="ti ti-alert-circle"></i>${esc(L.error)}</div>` : ''}
+        <button class="btn btn-primary btn-block" onclick="doLogin()" ${L.busy ? 'disabled' : ''}>${L.busy ? 'ログイン中…' : 'ログイン'}</button>
+        <div class="muted" style="margin-top:10px">PINを忘れたときは、主任・園長にリセットしてもらってください。</div>
+      </div>`;
+  }
+  return `<div class="main"><div class="login-wrap page-narrow">
+    <div class="login-logo"><i class="ti ti-calendar-time"></i><h1>シフト希望</h1></div>
+    ${mock}${inner}</div></div>`;
+}
+
+// ============================================================
+//  シフト希望（提出）
+// ============================================================
+async function loadRequests() {
+  const R = S.req;
+  R.data = null; render();
+  if (!R.month) { render(); return; }
+  try {
+    const d = await RequestAPI.get(R.month, R.staffId || undefined);
+    R.data = d;
+    R.entries = {};
+    d.requests.forEach(r => R.entries[r.日付] = { 種別: r.種別, 値: r.値 });
+    R.comment = d.comment;
+    R.dirty = false;
+  } catch (e) { handleError(e); }
+  render();
+}
+
+function reqPickMonth(ym) {
+  if (S.req.dirty && !confirm('提出していない変更があります。月を切り替えますか？')) return;
+  S.req.month = ym; S.req.dirty = false; loadRequests();
+}
+function reqPickStaff(id) {
+  if (S.req.dirty && !confirm('提出していない変更があります。切り替えますか？')) { render(); return; }
+  S.req.staffId = id; S.req.dirty = false; loadRequests();
+}
+
+function requestHTML() {
+  const R = S.req;
+  const months = S.boot.months;
+  if (!months.length) {
+    return `<div class="page-narrow"><div class="empty"><i class="ti ti-calendar-off" style="font-size:32px"></i><br>受付中の月はまだありません。<br>${isCreator() ? '設定タブの「月の設定」で受付を始めてください。' : '受付が始まるまでお待ちください。'}</div></div>`;
+  }
+  const monthChips = months.slice().sort((a, b) => a.年月 < b.年月 ? -1 : 1).map(m =>
+    `<button class="chip ${m.年月 === R.month ? 'on' : ''}" onclick="reqPickMonth('${m.年月}')">${ymLabel(m.年月)} <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(m.状態)}</span></button>`).join('');
+
+  const proxy = isCreator() ? `<div class="field" style="margin:8px 0 0"><label>だれの希望を入力しますか</label>
+    <select class="input" onchange="reqPickStaff(this.value)">
+      <option value="">自分（${esc(S.boot.me.職員名)}）</option>
+      ${(S.boot.staff || []).filter(s => s.id !== S.boot.me.id).map(s => `<option value="${esc(s.id)}" ${s.id === R.staffId ? 'selected' : ''}>${esc(s.職員名)}（代理入力）</option>`).join('')}
+    </select></div>` : '';
+
+  let body;
+  if (!R.data) body = `<div class="loading"><i class="ti ti-loader-2"></i>読み込み中…</div>`;
+  else body = requestBodyHTML();
+
+  return `<div class="page-narrow">
+    <div class="section"><div class="chips">${monthChips}</div>${proxy}</div>
+    ${body}</div>`;
+}
+
+function requestBodyHTML() {
+  const R = S.req, d = R.data, ym = R.month;
+  const m = d.month || {};
+  const hol = {}; (d.holidays || []).forEach(h => hol[h.日付] = h.名称);
+  const editable = d.editable;
+  const isProxy = R.staffId && R.staffId !== S.boot.me.id;
+
+  let info = '';
+  if (isProxy) info += `<div class="alert alert-warn"><i class="ti ti-user-edit"></i><div><b>${esc(d.staff.職員名)}</b> さんの希望を代理入力しています。</div></div>`;
+  if (!editable) {
+    info += `<div class="alert alert-info"><i class="ti ti-lock"></i><div>${m.状態 === '希望受付中' ? '締切を過ぎたため' : `この月は「${esc(m.状態)}」のため`}、希望の変更はできません。変更したいときは主任・園長に相談してください。</div></div>`;
+  } else if (m.希望締切) {
+    info += `<div class="alert alert-info"><i class="ti ti-clock"></i><div>締切：<b>${fmtMD(m.希望締切)}（${WD[weekday(m.希望締切)]}）</b>まで</div></div>`;
+  }
+  if (d.submittedAt) info += `<div class="muted" style="padding:0 12px 6px">最終提出：${fmtDateTime(d.submittedAt)}${R.dirty ? '　<b style="color:var(--rd)">● 未提出の変更あり</b>' : ''}</div>`;
+  else if (R.dirty) info += `<div class="muted" style="padding:0 12px 6px"><b style="color:var(--rd)">● まだ提出していません</b></div>`;
+
+  // カレンダー
+  const first = weekday(dateStr(ym, 1));
+  let cells = WD.map((w, i) => `<div class="cal-h ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</div>`).join('');
+  for (let i = 0; i < first; i++) cells += `<div class="cal-d blank"></div>`;
+  const n = daysIn(ym);
+  for (let day = 1; day <= n; day++) {
+    const ds = dateStr(ym, day), wd = weekday(ds);
+    const e = R.entries[ds];
+    const mk = reqMark(e);
+    const cls = ['cal-d', wd === 0 ? 'sun off' : '', wd === 6 ? 'sat' : '', hol[ds] ? 'hol off' : '', editable ? '' : 'ro'].join(' ');
+    cells += `<div class="${cls}" ${editable ? `onclick="openDaySheet('${ds}')"` : ''}>
+      <div class="cal-n">${day}</div>
+      ${hol[ds] ? `<div class="cal-hol">${esc(hol[ds])}</div>` : ''}
+      ${mk ? `<div class="mark ${mk.cls}" title="${esc(mk.full)}">${esc(mk.text)}</div>` : ''}
+    </div>`;
+  }
+
+  const vals = Object.values(R.entries);
+  const offN = vals.filter(v => v.種別 === '休み希望').length;
+  const paidN = vals.filter(v => v.種別 === '有給希望').length;
+  const otherN = vals.length - offN - paidN;
+
+  return `${info}
+    <div class="summary">
+      <div class="sum-box"><div class="sum-n" style="color:var(--rd)">${offN}</div><div class="sum-l">休み希望</div></div>
+      <div class="sum-box"><div class="sum-n" style="color:var(--gr2)">${paidN}</div><div class="sum-l">有給希望</div></div>
+      <div class="sum-box"><div class="sum-n" style="color:var(--bl)">${otherN}</div><div class="sum-l">時間・番の希望</div></div>
+      ${m.公休数 ? `<div class="sum-box"><div class="sum-n">${esc(m.公休数)}</div><div class="sum-l">今月の公休数</div></div>` : ''}
+    </div>
+    ${editable ? `<div class="muted" style="padding:0 12px 6px">日付をタップして希望を入れてください。</div>` : ''}
+    <div class="cal">${cells}</div>
+    <div class="legend">
+      <span><span class="mark m-off">×</span>休み希望</span><span><span class="mark m-paid">有</span>有給希望</span>
+      <span><span class="mark m-pat">番</span>番の希望</span><span><span class="mark m-time">時間</span>時間の希望</span>
+    </div>
+    <div class="section"><div class="section-title"><i class="ti ti-message"></i>希望・連絡（自由記入）</div>
+      <textarea class="input" id="comment" placeholder="例：全て1番希望です／25日は早退させてください／6連勤は避けてほしいです"
+        ${editable ? '' : 'disabled'} oninput="S.req.comment=this.value;markDirty()">${esc(R.comment)}</textarea>
+    </div>
+    ${editable ? `<div class="submit-bar"><button class="btn btn-primary btn-block" id="submitBtn" onclick="submitRequests()" ${R.busy ? 'disabled' : ''}>
+      <i class="ti ti-send"></i>${R.busy ? '送信中…' : (d.submittedAt ? '更新して提出する' : '提出する')}</button></div>` : ''}`;
+}
+
+function markDirty() {
+  if (S.req.dirty) return;
+  S.req.dirty = true;
+  // 入力中のテキストエリアのフォーカスを保つため、全体は描き直さない
+  const btn = $('#submitBtn');
+  if (btn) btn.innerHTML = '<i class="ti ti-send"></i>提出する';
+}
+
+// ---------- 日付タップのシート ----------
+function openDaySheet(ds) {
+  const e = S.req.entries[ds] || null;
+  S.sheet = { type: 'day', ds, 種別: e ? e.種別 : '', 値: e ? e.値 : '' };
+  render();
+}
+
+function daySheetHTML() {
+  const sh = S.sheet;
+  const ds = sh.ds;
+  const pats = (S.boot.patterns || []).filter(p => p.種別 === '勤務');
+  const opt = (t, ic, label) => `<button class="opt ${sh.種別 === t ? 'on' : ''}" onclick="daySetType('${t}')"><i class="ti ${ic}"></i>${label}</button>`;
+  let extra = '';
+  if (sh.種別 === '番希望') {
+    extra = pats.length
+      ? `<div class="field"><label>希望する番</label><div class="pat-grid">${pats.map(p =>
+          `<button class="pat-btn ${sh.値 === p.記号 ? 'on' : ''}" onclick="daySetVal('${esc(p.記号)}')"><b>${esc(p.記号)}</b><small>${esc(p.開始)}${p.開始 ? '〜' : ''}${esc(p.終了)}</small></button>`).join('')}</div></div>`
+      : `<div class="muted" style="margin-bottom:12px">勤務パターンがまだ登録されていません</div>`;
+  } else if (sh.種別 === '時間希望') {
+    extra = `<div class="field"><label>時間の希望</label>
+      <input class="input" id="timeVal" maxlength="40" value="${esc(sh.値)}" placeholder="例：16:00まで／9:00から／早退したい">
+      <div class="chips" style="margin-top:6px">${['15:00まで', '16:00まで', '17:00まで', '9:00から', '10:00から'].map(t =>
+        `<button class="chip" onclick="$('#timeVal').value='${t}'">${t}</button>`).join('')}</div></div>`;
+  }
+  return `<div class="sheet-h"><h3>${fmtMD(ds)}（${WD[weekday(ds)]}）の希望</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
+    <div class="opt-grid">
+      ${opt('休み希望', 'ti-moon', '休み希望（×）')}
+      ${opt('有給希望', 'ti-beach', '有給希望')}
+      ${opt('番希望', 'ti-clock-hour-4', '番の希望')}
+      ${opt('時間希望', 'ti-clock-edit', '時間の希望')}
+    </div>
+    ${extra}
+    <div class="btn-row">
+      <button class="btn btn-ghost" style="flex:1" onclick="dayApply(true)"><i class="ti ti-eraser"></i>希望なし</button>
+      <button class="btn btn-green" style="flex:2" onclick="dayApply(false)"><i class="ti ti-check"></i>決定</button>
+    </div>`;
+}
+
+function daySetType(t) {
+  // 休み希望・有給希望はタップした時点で決定（1タップで入力できるように）
+  if (t === '休み希望' || t === '有給希望') { S.sheet.種別 = t; dayApply(false); return; }
+  const v = $('#timeVal'); if (v) S.sheet.値 = v.value;
+  if (S.sheet.種別 !== t) S.sheet.値 = '';
+  S.sheet.種別 = t; render();
+}
+function daySetVal(v) { S.sheet.値 = v; render(); }
+
+function dayApply(clear) {
+  const sh = S.sheet;
+  if (!clear) {
+    if (sh.種別 === '時間希望') sh.値 = ($('#timeVal').value || '').trim();
+    if (!sh.種別) { toast('希望の種類をえらんでください'); return; }
+    if (sh.種別 === '番希望' && !sh.値) { toast('希望する番をえらんでください'); return; }
+    if (sh.種別 === '時間希望' && !sh.値) { toast('時間の希望を入力してください'); return; }
+    S.req.entries[sh.ds] = { 種別: sh.種別, 値: (sh.種別 === '休み希望' || sh.種別 === '有給希望') ? '' : sh.値 };
+  } else {
+    delete S.req.entries[sh.ds];
+  }
+  S.req.dirty = true;
+  S.sheet = null;
+  render();
+}
+
+async function submitRequests() {
+  const R = S.req;
+  if (R.busy) return;
+  const btn = $('#submitBtn'); if (btn) btn.disabled = true; // 二重タップ防止
+  R.busy = true;
+  try {
+    const entries = Object.keys(R.entries).sort().map(ds => ({ 日付: ds, 種別: R.entries[ds].種別, 値: R.entries[ds].値 }));
+    const res = await RequestAPI.save(R.month, entries, R.comment, R.staffId || undefined);
+    R.data.submittedAt = res.submittedAt;
+    R.dirty = false;
+    toast('提出しました');
+  } catch (e) { handleError(e); }
+  R.busy = false;
+  render();
+}
+
+// ============================================================
+//  希望一覧（作成者）
+// ============================================================
+async function loadOverview() {
+  S.ov.data = null; render();
+  if (!S.ov.month) { render(); return; }
+  try { S.ov.data = await RequestAPI.overview(S.garden, S.ov.month); }
+  catch (e) { handleError(e); }
+  render();
+}
+function ovPickMonth(ym) { S.ov.month = ym; loadOverview(); }
+
+function ovMatrix() {
+  const d = S.ov.data, ym = S.ov.month;
+  const byStaff = {};
+  d.requests.forEach(r => { (byStaff[r.職員id] = byStaff[r.職員id] || {})[r.日付] = r; });
+  const cm = {}; d.comments.forEach(c => cm[c.職員id] = c);
+  return { byStaff, cm, n: daysIn(ym) };
+}
+
+function overviewHTML() {
+  const months = S.boot.months.slice().sort((a, b) => a.年月 < b.年月 ? -1 : 1);
+  if (!months.length) return `<div class="empty">月がまだ登録されていません。設定タブの「月の設定」で追加してください。</div>`;
+  const chips = months.map(m => `<button class="chip ${m.年月 === S.ov.month ? 'on' : ''}" onclick="ovPickMonth('${m.年月}')">${ymLabel(m.年月)} <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(m.状態)}</span></button>`).join('');
+  const d = S.ov.data;
+  if (!d) return `<div class="section"><div class="chips">${chips}</div></div><div class="loading"><i class="ti ti-loader-2"></i>読み込み中…</div>`;
+
+  const ym = S.ov.month;
+  const { byStaff, cm, n } = ovMatrix();
+  const hol = {}; (d.holidays || []).forEach(h => hol[h.日付] = h.名称);
+  const kyu = Number((d.month || {}).公休数) || 0;
+  const staff = d.staff;
+  const submitted = staff.filter(s => cm[s.id]).length;
+
+  const dayCls = ds => { const w = weekday(ds); return hol[ds] ? 'hol' : w === 0 ? 'sun' : w === 6 ? 'sat' : ''; };
+  let head = `<tr><th class="sticky">職員</th>`;
+  for (let i = 1; i <= n; i++) { const ds = dateStr(ym, i); head += `<th class="${dayCls(ds)}" title="${esc(hol[ds] || '')}">${i}<br><small>${WD[weekday(ds)]}</small></th>`; }
+  head += `<th>休希望</th><th>有給</th><th>提出</th></tr>`;
+
+  const rows = staff.map(s => {
+    const reqs = byStaff[s.id] || {};
+    let tds = '';
+    let off = 0, paid = 0;
+    for (let i = 1; i <= n; i++) {
+      const ds = dateStr(ym, i), r = reqs[ds], mk = reqMark(r);
+      if (r && r.種別 === '休み希望') off++;
+      if (r && r.種別 === '有給希望') paid++;
+      tds += `<td class="${dayCls(ds)} ${mk ? mk.tcls : ''}" title="${mk ? esc(mk.full) : ''}">${mk ? esc(mk.text.length > 4 ? mk.text.slice(0, 4) + '…' : mk.text) : ''}</td>`;
+    }
+    const c = cm[s.id];
+    const overCls = kyu && off > kyu ? 'over' : '';
+    return `<tr class="${c ? '' : 'unsub'}"><td class="sticky"><span class="name-link" onclick="ovProxy('${esc(s.id)}')">${esc(s.職員名)}</span>${c && c.コメント ? ' <i class="ti ti-message" title="コメントあり" style="color:var(--gd)"></i>' : ''}</td>
+      ${tds}<td class="${overCls}">${off}</td><td>${paid}</td><td>${c ? fmtDateTime(c.提出日時) : '<span style="color:var(--rd)">未提出</span>'}</td></tr>`;
+  }).join('');
+
+  const comments = staff.filter(s => cm[s.id] && cm[s.id].コメント).map(s =>
+    `<div class="cmt-item"><div class="cmt-name">${esc(s.職員名)}</div><div class="cmt-text">${esc(cm[s.id].コメント)}</div></div>`).join('');
+
+  const unsub = staff.filter(s => !cm[s.id]).map(s => esc(s.職員名)).join('、');
+
+  return `<div class="section"><div class="chips">${chips}</div></div>
+    <div class="summary">
+      <div class="sum-box"><div class="sum-n">${submitted}<span style="font-size:12px">/${staff.length}</span></div><div class="sum-l">提出済み</div></div>
+      <div class="sum-box"><div class="sum-n">${kyu || '-'}</div><div class="sum-l">公休数</div></div>
+      <div class="sum-box"><div class="sum-n" style="font-size:13px;padding-top:4px">${d.month && d.month.希望締切 ? fmtMD(d.month.希望締切) : '-'}</div><div class="sum-l">締切</div></div>
+    </div>
+    ${unsub ? `<div class="alert alert-warn"><i class="ti ti-alert-triangle"></i><div>未提出：${unsub}</div></div>` : ''}
+    ${kyu ? `<div class="muted" style="padding:0 12px 6px">休み希望が公休数（${kyu}日）より多い人は、休希望の数が赤くなります。名前をタップすると代理入力できます。</div>` : ''}
+    <div class="tbl-wrap"><table class="tbl"><thead>${head}</thead><tbody>${rows}</tbody></table></div>
+    <div class="section"><div class="btn-row">
+      <button class="btn btn-green btn-sm" onclick="copyForExcel()"><i class="ti ti-clipboard-copy"></i>Excel貼り付け用にコピー</button>
+      <button class="btn btn-ghost btn-sm" onclick="downloadCSV()"><i class="ti ti-download"></i>CSVダウンロード</button>
+    </div>
+    <div class="note" style="margin-top:6px">「Excel貼り付け用にコピー」は、職員の並び順で1日〜末日の希望（×・有・番・時間）をコピーします。勤務表の1日目のセル（例：E6）を選んで貼り付けてください。</div></div>
+    <div class="section"><div class="section-title"><i class="ti ti-message"></i>希望・連絡</div></div>
+    <div class="card">${comments || '<div class="empty">コメントはまだありません</div>'}</div>`;
+}
+
+function ovProxy(staffId) {
+  S.req.staffId = staffId === S.boot.me.id ? '' : staffId;
+  S.req.month = S.ov.month;
+  go('request');
+}
+
+function copyForExcel() {
+  const d = S.ov.data, ym = S.ov.month;
+  const { byStaff, n } = ovMatrix();
+  const lines = d.staff.map(s => {
+    const reqs = byStaff[s.id] || {};
+    const cols = [];
+    for (let i = 1; i <= n; i++) cols.push(reqExcel(reqs[dateStr(ym, i)]));
+    return cols.join('\t');
+  });
+  const text = lines.join('\n');
+  const done = () => toast(`${d.staff.length}人分をコピーしました`);
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  } else fallbackCopy(text, done);
+}
+function fallbackCopy(text, done) {
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch (_) { toast('コピーできませんでした'); }
+  ta.remove();
+}
+
+function downloadCSV() {
+  const d = S.ov.data, ym = S.ov.month;
+  const { byStaff, cm, n } = ovMatrix();
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const header = ['職員名', '職種', '配置区分'];
+  for (let i = 1; i <= n; i++) header.push(`${i}(${WD[weekday(dateStr(ym, i))]})`);
+  header.push('休み希望数', '有給希望数', '希望・連絡', '提出日時');
+  const rows = d.staff.map(s => {
+    const reqs = byStaff[s.id] || {};
+    const r = [s.職員名, s.職種名, s.配置区分];
+    let off = 0, paid = 0;
+    for (let i = 1; i <= n; i++) {
+      const x = reqs[dateStr(ym, i)];
+      if (x && x.種別 === '休み希望') off++;
+      if (x && x.種別 === '有給希望') paid++;
+      r.push(x ? (x.種別 === '番希望' ? x.値 + '番希望' : reqExcel(x)) : '');
+    }
+    const c = cm[s.id];
+    r.push(off, paid, c ? c.コメント : '', c ? fmtDateTime(c.提出日時) : '未提出');
+    return r.map(q).join(',');
+  });
+  const csv = '﻿' + [header.map(q).join(',')].concat(rows).join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `シフト希望_${S.garden}_${ym}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ============================================================
+//  職員（作成者）
+// ============================================================
+function staffHTML() {
+  const list = S.boot.staff || [];
+  const rows = list.map(s => `<div class="row tap" onclick="openStaffSheet('${esc(s.id)}')">
+      <div class="row-main"><div class="row-title">${esc(s.職員名)} ${s.権限 !== '職員' ? `<span class="badge b-role">${esc(s.権限)}</span>` : ''}</div>
+      <div class="row-sub">${esc([s.職種名, s.配置区分, s.担当クラス, s.雇用形態].filter(Boolean).join('・'))}</div></div>
+      ${s.PIN設定済み ? '' : '<span class="badge b-open">PIN未設定</span>'}
+      <i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`).join('');
+  return `<div class="page-narrow">
+    <div class="section" style="display:flex;justify-content:space-between;align-items:center">
+      <div class="section-title" style="margin:0"><i class="ti ti-users"></i>${esc(S.garden)}の職員（${list.length}人）</div>
+      <button class="btn btn-primary btn-sm" onclick="openStaffSheet('')"><i class="ti ti-plus"></i>追加</button></div>
+    <div class="card">${rows || '<div class="empty">まだ登録されていません</div>'}</div>
+    <div class="note" style="padding:0 14px">並び順は、希望一覧と「Excel貼り付け用にコピー」の行の順番になります。勤務表の行の順番と合わせてください。</div>
+  </div>`;
+}
+
+function openStaffSheet(id) {
+  const s = id ? (S.boot.staff || []).find(x => x.id === id) : null;
+  S.sheet = { type: 'staff', s: s ? Object.assign({}, s) : { 園: S.garden, 配置区分: '保育士', 権限: '職員', 雇用形態: '常勤', 並び順: String((S.boot.staff || []).length + 1) } };
+  render();
+}
+
+function staffSheetHTML() {
+  const s = S.sheet.s;
+  const C = S.boot.constants;
+  const roles = C.ROLES.filter(r => r !== '管理者' || S.boot.me.権限 === '管理者');
+  const sel = (id, list, val) => `<select class="input" id="${id}">${list.map(v => `<option ${v === val ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
+  const isSelf = s.id === S.boot.me.id;
+  return `<div class="sheet-h"><h3>${s.id ? '職員の編集' : '職員の追加'}</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
+    <div class="field"><label>職員名</label><input class="input" id="f_name" value="${esc(s.職員名)}" maxlength="30"></div>
+    <div class="grid2">
+      <div class="field"><label>職種名（表示用）</label><input class="input" id="f_job" value="${esc(s.職種名)}" placeholder="例：保育士、調理師"></div>
+      <div class="field"><label>配置区分</label>${sel('f_place', C.PLACEMENTS, s.配置区分)}</div>
+      <div class="field"><label>担当クラス</label><input class="input" id="f_class" value="${esc(s.担当クラス)}" placeholder="例：0歳、4・5歳、フリー"></div>
+      <div class="field"><label>雇用形態</label>${sel('f_emp', ['常勤', 'パート'], s.雇用形態)}</div>
+      <div class="field"><label>権限</label>${isSelf ? `<input class="input" value="${esc(s.権限)}" disabled><input type="hidden" id="f_role" value="${esc(s.権限)}">` : sel('f_role', roles, s.権限)}</div>
+      <div class="field"><label>並び順</label><input class="input" id="f_order" type="number" inputmode="numeric" value="${esc(s.並び順)}"></div>
+    </div>
+    ${s.id ? '' : `<div class="field"><label>最初のPIN（4〜8桁の数字・あとで本人が変更できます）</label><input class="input" id="f_pin" inputmode="numeric" maxlength="8" placeholder="空欄ならログインできません（あとで設定可）"></div>`}
+    <div class="note" style="margin-bottom:12px">配置区分：保育士／みなし保育士（看護師・准看護師で保育士として数える人）／子育て支援員／加算職員（看護師（加算）など、配置に数えない人）／その他（調理・事務など）。<br>権限：「作成者」は希望一覧・職員・設定を操作できます。</div>
+    <button class="btn btn-green btn-block" id="staffSave" onclick="saveStaffForm()"><i class="ti ti-check"></i>保存</button>
+    ${s.id ? `<div class="btn-row" style="margin-top:10px">
+      <button class="btn btn-ghost" style="flex:1" onclick="resetStaffPin()"><i class="ti ti-key"></i>PINを設定・リセット</button>
+      ${isSelf ? '' : `<button class="btn btn-danger" style="flex:1" onclick="deleteStaffForm()"><i class="ti ti-trash"></i>削除</button>`}
+    </div>` : ''}`;
+}
+
+async function saveStaffForm() {
+  const s = S.sheet.s;
+  const v = id => ($('#' + id) || {}).value;
+  const body = {
+    id: s.id || undefined, 園: s.園 || S.garden, 職員名: (v('f_name') || '').trim(), 職種名: v('f_job'), 配置区分: v('f_place'),
+    担当クラス: v('f_class'), 雇用形態: v('f_emp'), 権限: v('f_role'), 並び順: v('f_order'),
+  };
+  if (!s.id) body.初期PIN = (v('f_pin') || '').trim();
+  if (!body.職員名) { toast('職員名を入力してください'); return; }
+  if (body.初期PIN && !/^\d{4,8}$/.test(body.初期PIN)) { toast('PINは4〜8桁の数字にしてください'); return; }
+  $('#staffSave').disabled = true;
+  try {
+    await StaffAPI.save(body);
+    S.sheet = null; toast('保存しました');
+    await loadBoot();
+  } catch (e) { handleError(e); const b = $('#staffSave'); if (b) b.disabled = false; }
+}
+
+async function resetStaffPin() {
+  const s = S.sheet.s;
+  const pin = prompt(`${s.職員名} さんの新しいPIN（4〜8桁の数字）を入力してください。\n本人に伝えて、ログイン後に変更してもらってください。`);
+  if (pin == null) return;
+  if (!/^\d{4,8}$/.test(pin.trim())) { toast('PINは4〜8桁の数字にしてください'); return; }
+  try { await StaffAPI.resetPin(s.id, pin.trim()); toast('PINを設定しました'); S.sheet = null; await loadBoot(); }
+  catch (e) { handleError(e); }
+}
+
+async function deleteStaffForm() {
+  const s = S.sheet.s;
+  if (!confirm(`${s.職員名} さんを削除しますか？（ログインできなくなります。提出済みの希望はスプレッドシートに残ります）`)) return;
+  try { await StaffAPI.delete(s.id); S.sheet = null; toast('削除しました'); await loadBoot(); }
+  catch (e) { handleError(e); }
+}
+
+// ============================================================
+//  設定
+// ============================================================
+function settingsHTML() {
+  const me = S.boot.me;
+  let html = `<div class="page-narrow">
+    <div class="section"><div class="section-title"><i class="ti ti-user"></i>自分</div></div>
+    <div class="card">
+      <div class="row"><div class="row-main"><div class="row-title">${esc(me.職員名)}</div><div class="row-sub">${esc(me.園)}・${esc(me.権限)}</div></div></div>
+      <div class="row tap" onclick="openPinSheet()"><div class="row-main"><div class="row-title">PINを変更する</div></div><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>
+      <div class="row tap" onclick="doLogout()"><div class="row-main"><div class="row-title" style="color:var(--rd)">ログアウト</div></div><i class="ti ti-logout" style="color:var(--rd)"></i></div>
+    </div>`;
+
+  if (isCreator()) {
+    const months = S.boot.months.slice().sort((a, b) => a.年月 < b.年月 ? 1 : -1);
+    html += `<div class="section" style="display:flex;justify-content:space-between;align-items:center">
+        <div class="section-title" style="margin:0"><i class="ti ti-calendar-cog"></i>月の設定（${esc(S.garden)}）</div>
+        <button class="btn btn-primary btn-sm" onclick="openMonthSheet('')"><i class="ti ti-plus"></i>月を追加</button></div>
+      <div class="card">${months.map(m => `<div class="row tap" onclick="openMonthSheet('${m.年月}')">
+          <div class="row-main"><div class="row-title">${ymLabel(m.年月)}</div>
+          <div class="row-sub">公休 ${esc(m.公休数 || '-')}日${m.希望締切 ? '・締切 ' + fmtMD(m.希望締切) : ''}</div></div>
+          <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(m.状態)}</span><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`).join('')
+        || '<div class="empty">まだありません</div>'}</div>
+      <div class="note" style="padding:0 14px 4px">状態を「希望受付中」にすると、職員が希望を提出できるようになります。締切を過ぎるか「作成中」「確定」にすると、職員は変更できなくなります（作成者は代理入力で変更できます）。</div>`;
+
+    const pats = S.boot.patterns || [];
+    html += `<div class="section" style="display:flex;justify-content:space-between;align-items:center">
+        <div class="section-title" style="margin:0"><i class="ti ti-clock"></i>勤務パターン（${esc(S.garden)}）</div>
+        <button class="btn btn-primary btn-sm" onclick="openPatternSheet('')"><i class="ti ti-plus"></i>追加</button></div>
+      <div class="card">${pats.map(p => `<div class="row tap" onclick="openPatternSheet('${esc(p.id)}')">
+          <div class="row-main"><div class="row-title">${esc(p.記号)} <span class="muted">${esc(p.種別)}</span>${p.遅番フラグ ? ' <span class="badge b-role">遅番</span>' : ''}</div>
+          <div class="row-sub">${p.開始 ? esc(p.開始) + '〜' + esc(p.終了) : ''}${p.実働時間 ? '（実働' + esc(p.実働時間) + 'h）' : ''}</div></div>
+          <i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`).join('')
+        || `<div class="card-pad"><div class="note" style="margin-bottom:8px">まだありません。たの津の勤務表（1番〜9番・6h/7h勤務・休・×・有・半）を初期データとして入れられます。</div>
+            <button class="btn btn-green btn-sm" onclick="seedPatternsBtn(this)"><i class="ti ti-wand"></i>初期パターンを入れる</button></div>`}</div>
+      <div class="note" style="padding:0 14px 4px">職員が「番の希望」を出すときに、種別「勤務」のパターンが選択肢になります。</div>`;
+  }
+  if (USE_MOCK) {
+    html += `<div class="section"><button class="btn btn-ghost btn-sm" onclick="if(confirm('テストデータを初期状態に戻しますか？')){MockBackend.reset();doLocalLogout()}"><i class="ti ti-refresh"></i>テストデータを初期化</button></div>`;
+  }
+  return html + '</div>';
+}
+
+// ---------- PIN変更 ----------
+function openPinSheet() { S.sheet = { type: 'pin' }; render(); }
+function pinSheetHTML() {
+  return `<div class="sheet-h"><h3>PINの変更</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
+    <div class="field"><label>今のPIN</label><input class="input pin-input" id="p_old" type="password" inputmode="numeric" maxlength="8"></div>
+    <div class="field"><label>新しいPIN（4〜8桁の数字）</label><input class="input pin-input" id="p_new" type="password" inputmode="numeric" maxlength="8"></div>
+    <div class="field"><label>新しいPIN（確認）</label><input class="input pin-input" id="p_new2" type="password" inputmode="numeric" maxlength="8"></div>
+    <div class="note" style="margin-bottom:12px">誕生日や「1234」など、他の人に推測されやすい番号は避けてください。</div>
+    <button class="btn btn-green btn-block" id="pinSave" onclick="savePin()"><i class="ti ti-check"></i>変更する</button>`;
+}
+async function savePin() {
+  const o = $('#p_old').value, n = $('#p_new').value, n2 = $('#p_new2').value;
+  if (!/^\d{4,8}$/.test(n)) { toast('新しいPINは4〜8桁の数字にしてください'); return; }
+  if (n !== n2) { toast('確認用のPINが一致しません'); return; }
+  $('#pinSave').disabled = true;
+  try { await AuthAPI.changePin(o, n); S.sheet = null; toast('PINを変更しました'); render(); }
+  catch (e) { handleError(e); const b = $('#pinSave'); if (b) b.disabled = false; }
+}
+
+// ---------- 月の設定 ----------
+function openMonthSheet(ym) {
+  let m = ym ? S.boot.months.find(x => x.年月 === ym) : null;
+  if (!m) {
+    const latest = S.boot.months.map(x => x.年月).sort().pop();
+    let next;
+    if (latest) { const [y, mo] = latest.split('-').map(Number); const d = new Date(y, mo, 1); next = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+    else { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + 1); next = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+    m = { 年月: next, 公休数: '', 状態: '希望受付中', 希望締切: '', _new: true };
+  }
+  S.sheet = { type: 'month', m: Object.assign({}, m) };
+  render();
+}
+function monthSheetHTML() {
+  const m = S.sheet.m;
+  return `<div class="sheet-h"><h3>${m._new ? '月の追加' : ymLabel(m.年月) + 'の設定'}</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
+    <div class="grid2">
+      <div class="field"><label>年月</label><input class="input" id="m_ym" type="month" value="${esc(m.年月)}" ${m._new ? '' : 'disabled'}></div>
+      <div class="field"><label>公休数（日）</label><input class="input" id="m_kyu" type="number" inputmode="numeric" min="0" max="31" value="${esc(m.公休数)}"></div>
+      <div class="field"><label>状態</label><select class="input" id="m_state">${S.boot.constants.MONTH_STATES.map(s => `<option ${s === m.状態 ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+      <div class="field"><label>希望の締切日</label><input class="input" id="m_dl" type="date" value="${esc(m.希望締切)}"></div>
+    </div>
+    <div class="note" style="margin-bottom:12px">締切日は、その日の23:59まで提出できます。空欄なら締切なし（状態で管理）です。</div>
+    <button class="btn btn-green btn-block" id="monthSave" onclick="saveMonthForm()"><i class="ti ti-check"></i>保存</button>`;
+}
+async function saveMonthForm() {
+  const body = { 園: S.garden, 年月: $('#m_ym').value, 公休数: $('#m_kyu').value, 状態: $('#m_state').value, 希望締切: $('#m_dl').value };
+  if (!/^\d{4}-\d{2}$/.test(body.年月)) { toast('年月を入力してください'); return; }
+  $('#monthSave').disabled = true;
+  try { await MonthAPI.save(body); S.sheet = null; toast('保存しました'); await loadBoot(); }
+  catch (e) { handleError(e); const b = $('#monthSave'); if (b) b.disabled = false; }
+}
+
+// ---------- 勤務パターン ----------
+function openPatternSheet(id) {
+  const p = id ? (S.boot.patterns || []).find(x => x.id === id) : null;
+  S.sheet = { type: 'pattern', p: p ? Object.assign({}, p) : { 種別: '勤務', 並び順: String((S.boot.patterns || []).length + 1) } };
+  render();
+}
+function patternSheetHTML() {
+  const p = S.sheet.p;
+  const types = ['勤務', '公休', '希望休', '有給', '半休', '特別休暇'];
+  return `<div class="sheet-h"><h3>${p.id ? '勤務パターンの編集' : '勤務パターンの追加'}</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
+    <div class="grid2">
+      <div class="field"><label>記号</label><input class="input" id="t_sym" value="${esc(p.記号)}" maxlength="10" placeholder="例：1、3(6h)、休"></div>
+      <div class="field"><label>種別</label><select class="input" id="t_type">${types.map(t => `<option ${t === p.種別 ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="field"><label>開始</label><input class="input" id="t_start" type="time" value="${esc(p.開始)}"></div>
+      <div class="field"><label>終了</label><input class="input" id="t_end" type="time" value="${esc(p.終了)}"></div>
+      <div class="field"><label>実働時間（h）</label><input class="input" id="t_work" type="number" step="0.5" inputmode="decimal" value="${esc(p.実働時間)}"></div>
+      <div class="field"><label>並び順</label><input class="input" id="t_order" type="number" inputmode="numeric" value="${esc(p.並び順)}"></div>
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;margin-bottom:14px"><input type="checkbox" id="t_late" ${p.遅番フラグ ? 'checked' : ''}> 遅番として数える</label>
+    <button class="btn btn-green btn-block" id="patSave" onclick="savePatternForm()"><i class="ti ti-check"></i>保存</button>
+    ${p.id ? `<button class="btn btn-danger btn-block" style="margin-top:10px" onclick="deletePatternForm()"><i class="ti ti-trash"></i>削除</button>` : ''}`;
+}
+async function savePatternForm() {
+  const p = S.sheet.p;
+  const body = { id: p.id || undefined, 園: S.garden, 記号: $('#t_sym').value.trim(), 種別: $('#t_type').value, 開始: $('#t_start').value, 終了: $('#t_end').value,
+    実働時間: $('#t_work').value, 並び順: $('#t_order').value, 遅番フラグ: $('#t_late').checked };
+  if (!body.記号) { toast('記号を入力してください'); return; }
+  $('#patSave').disabled = true;
+  try { await PatternAPI.save(body); S.sheet = null; toast('保存しました'); await loadBoot(); }
+  catch (e) { handleError(e); const b = $('#patSave'); if (b) b.disabled = false; }
+}
+async function deletePatternForm() {
+  if (!confirm(`「${S.sheet.p.記号}」を削除しますか？`)) return;
+  try { await PatternAPI.delete(S.sheet.p.id); S.sheet = null; toast('削除しました'); await loadBoot(); }
+  catch (e) { handleError(e); }
+}
+async function seedPatternsBtn(btn) {
+  btn.disabled = true;
+  try { const r = await PatternAPI.seed(S.garden); toast(`${r.count}件のパターンを入れました`); await loadBoot(); }
+  catch (e) { handleError(e); btn.disabled = false; }
+}
+
+// ============================================================
+//  シート（モーダル）
+// ============================================================
+function sheetHTML() {
+  if (!S.sheet) return '';
+  let inner = '';
+  switch (S.sheet.type) {
+    case 'day':     inner = daySheetHTML(); break;
+    case 'staff':   inner = staffSheetHTML(); break;
+    case 'pin':     inner = pinSheetHTML(); break;
+    case 'month':   inner = monthSheetHTML(); break;
+    case 'pattern': inner = patternSheetHTML(); break;
+  }
+  return `<div class="overlay" onclick="if(event.target===this)closeSheet()"><div class="sheet">${inner}</div></div>`;
+}
+function closeSheet() { S.sheet = null; render(); }
+
+// 未提出のまま閉じようとしたら警告
+window.addEventListener('beforeunload', e => {
+  if (S.req.dirty) { e.preventDefault(); e.returnValue = ''; }
+});
+
+start();
