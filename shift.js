@@ -20,7 +20,7 @@ async function loadShift() {
       || months.slice().sort((a, b) => a.年月 < b.年月 ? 1 : -1)[0];
     SH.month = mk ? mk.年月 : '';
   }
-  SH.data = null; SH.sel = null; render();
+  SH.data = null; SH.sel = null; SH.selEnd = null; SH.undo = []; SH.buf = null; render();
   if (!SH.month) { render(); return; }
   try {
     const d = await ShiftAPI.get(S.garden, SH.month);
@@ -91,10 +91,10 @@ function shiftHTML() {
 
   return `<div class="section"><div class="chips">${chips}</div></div>
     ${toolbar}${issues}
-    <div class="muted" style="padding:0 12px 6px">セルをクリックして番を選びます（キーボード：数字・k=休・x=×・y=有・h=半、矢印で移動、Deleteで消去）。<span class="req-dot"></span>は希望のある日、日付の下の記号をクリックすると30分ごとの配置を確認できます。</div>
+    <div class="muted sh-help">マスを押して番を選びます。<b>まとめて入力</b>：ドラッグかShift＋クリックで範囲を選んでから記号を押す。<span class="pc-only"><b>キーボード</b>：1〜9・k=休・x=×・y=有・h=半をそのまま打つ（「1」「h」で1半、「h」「5」で半5）。矢印・Enter・Tabで移動、Deleteで消す、Ctrl+Zで元に戻す、Ctrl+C／Ctrl+VでExcelとコピー・貼り付け。</span><span class="req-dot"></span>は希望のある日。日付を押すと30分ごとの配置を確認できます。</div>
     ${shiftTableHTML()}
     ${commentsHTML()}
-    <div style="height:${SH.sel ? 150 : 20}px"></div>
+    <div style="height:${SH.sel ? 220 : 20}px"></div>
     ${SH.sel ? paletteHTML() : ''}`;
 }
 
@@ -117,6 +117,7 @@ function shiftTableHTML() {
   head += sumHeads.map((h, i) => `<th class="sum-h ${i === 0 ? 'sum-first' : ''}">${esc(h)}</th>`).join('') + '</tr>';
 
   // ---- 職員の行 ----
+  const inSel = {}; if (isMulti()) selRange().forEach(x => inSel[x.sid + '|' + x.ds] = true);
   const rows = d.staff.map(st => {
     const sum = ev.staffSum[st.id];
     const cm = (d.comments || []).find(c => c.職員id === st.id);
@@ -127,11 +128,11 @@ function shiftTableHTML() {
       const r = (SH.req[st.id] || {})[day.ds];
       const flags = ((ev.cellFlags[st.id] || {})[day.ds]) || [];
       const fl = flags.some(f => f.level === 'error') ? 'f-err' : flags.length ? 'f-warn' : '';
-      const sel = SH.sel && SH.sel.sid === st.id && SH.sel.ds === day.ds ? 'sel' : '';
+      const sel = SH.sel && SH.sel.sid === st.id && SH.sel.ds === day.ds ? 'sel' : (inSel[st.id + '|' + day.ds] ? 'insel' : '');
       const reqTitle = r ? (r.種別 === '番希望' ? r.値 + '番希望' : r.種別 === '時間希望' ? '時間希望：' + r.値 : r.種別) : '';
       const title = [reqTitle, ...flags.map(f => f.msg)].filter(Boolean).join('\n');
-      const ghost = !c && r ? `<span class="ghost">${esc(r.種別 === '休み希望' ? '×' : r.種別 === '有給希望' ? '有' : r.種別 === '番希望' ? r.値 : '時')}</span>` : '';
-      tds += `<td class="cell ${dcls(day)} ${cellKindClass(info)} ${fl} ${sel}" title="${esc(title)}" onclick="selCell('${st.id}','${day.ds}')">${esc(cellText(c))}${ghost}${r ? '<span class="req-dot"></span>' : ''}</td>`;
+      const ghost = !c && r ? `<span class="ghost">${esc(r.種別 === '休み希望' ? symOfType('×') : r.種別 === '有給希望' ? symOfType('有') : r.種別 === '番希望' ? r.値 : '時')}</span>` : '';
+      tds += `<td class="cell ${dcls(day)} ${cellKindClass(info)} ${fl} ${sel}" title="${esc(title)}" data-k="${st.id}|${day.ds}" onclick="selCell('${st.id}','${day.ds}',event)" onmousedown="cellDown('${st.id}','${day.ds}',event)" onmouseenter="cellEnter('${st.id}','${day.ds}')">${esc(cellText(c))}${ghost}${r ? '<span class="req-dot"></span>' : ''}</td>`;
     });
     const offCls = sum.assigned && sum.off !== sum.offTarget ? 'bad' : '';
     const vals = [
@@ -180,94 +181,298 @@ function commentsHTML() {
 }
 
 // ---------- セルの編集 ----------
-function selCell(sid, ds) { SH.sel = { sid, ds }; render(); }
+//  ・クリックで選択、Shift＋クリック／ドラッグで範囲選択（まとめて入力）
+//  ・キーボードで記号を直接入力（1〜9、10、1半、半5、k=休、x=×、y=有、h=半）
+//  ・Ctrl+Z で元に戻す、Ctrl+C / Ctrl+V でExcelとコピー・貼り付け
+SH.selEnd = null; SH.undo = []; SH.buf = null; SH.drag = false;
 
-function paletteHTML() {
-  const d = SH.data, sel = SH.sel;
-  const st = d.staff.find(s => s.id === sel.sid);
-  const c = (SH.cells[sel.sid] || {})[sel.ds];
-  const r = (SH.req[sel.sid] || {})[sel.ds];
-  const flags = ((SH.ev.cellFlags[sel.sid] || {})[sel.ds]) || [];
-  const wd = WD_S[new Date(sel.ds).getDay()];
-  const reqTxt = r ? `<span class="badge b-open">${esc(r.種別 === '番希望' ? r.値 + '番希望' : r.種別 === '時間希望' ? r.値 : r.種別)}</span>` : '';
-  const btns = d.patterns.map((p, i) => `<button class="pal-btn ${c && c.記号 === p.記号 ? 'on' : ''} ${p.種別 !== '勤務' ? 'pal-off' : ''}" onclick="setCellPat(${i})" title="${esc(p.開始 ? p.開始 + '〜' + p.終了 : p.種別)}">${esc(p.記号)}</button>`).join('');
-  return `<div class="palette">
-    <div class="pal-head"><b>${esc(st ? st.職員名 : '')}</b> ${Number(sel.ds.slice(8))}日（${wd}） ${reqTxt}
-      ${flags.map(f => `<span class="pal-flag ${f.level}">${esc(f.msg)}</span>`).join('')}
-      <span class="sh-spacer"></span>
-      <button class="sheet-x" onclick="moveSel(0,-1)" title="前の日"><i class="ti ti-chevron-left"></i></button>
-      <button class="sheet-x" onclick="moveSel(0,1)" title="次の日"><i class="ti ti-chevron-right"></i></button>
-      <button class="sheet-x" onclick="SH.sel=null;render()"><i class="ti ti-x"></i></button></div>
-    <div class="pal-btns">${btns}
-      <button class="pal-btn pal-adj" onclick="adjCell(0.5)">+0.5</button>
-      <button class="pal-btn pal-adj" onclick="adjCell(-0.5)">−0.5</button>
-      <button class="pal-btn pal-adj" onclick="customCell()">時刻</button>
-      <button class="pal-btn pal-clear" onclick="clearCell()"><i class="ti ti-eraser"></i></button></div>
-  </div>`;
+function normSym(s) {
+  return String(s || '').trim()
+    .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[（]/g, '(').replace(/[）]/g, ')').replace(/ｈ/g, 'h')
+    .replace(/\s/g, '');
+}
+// 入力できる記号の一覧（勤務パターン＋半休の組み合わせ）
+function knownSyms() {
+  const pats = SH.data.patterns;
+  const list = pats.map(p => p.記号);
+  pats.filter(p => p.種別 === '勤務').forEach(p => { list.push(p.記号 + '半', '半' + p.記号); });
+  return Array.from(new Set(list));
+}
+function symValid(sym) {
+  if (!sym) return false;
+  if (knownSyms().includes(sym)) return true;
+  return /^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(sym);
+}
+
+function selRange() {
+  if (!SH.sel) return [];
+  const staff = SH.data.staff, days = SH.ev.days;
+  const a = SH.sel, b = SH.selEnd || SH.sel;
+  const r1 = staff.findIndex(s => s.id === a.sid), r2 = staff.findIndex(s => s.id === b.sid);
+  const c1 = days.findIndex(d => d.ds === a.ds), c2 = days.findIndex(d => d.ds === b.ds);
+  const out = [];
+  for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); r++)
+    for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); c++) out.push({ sid: staff[r].id, ds: days[c].ds, r, c });
+  return out;
+}
+function isMulti() { return SH.selEnd && (SH.selEnd.sid !== SH.sel.sid || SH.selEnd.ds !== SH.sel.ds); }
+
+function selCell(sid, ds, ev) {
+  SH.buf = null;
+  if (ev && ev.shiftKey && SH.sel) SH.selEnd = { sid, ds };
+  else { SH.sel = { sid, ds }; SH.selEnd = null; }
+  render();
+}
+// ドラッグで範囲選択（PC）
+function cellDown(sid, ds, ev) {
+  if (ev.button !== 0 || ev.shiftKey) return;
+  SH.drag = true; SH.buf = null;
+  SH.sel = { sid, ds }; SH.selEnd = null;
+  paintSel();
+}
+function cellEnter(sid, ds) {
+  if (!SH.drag) return;
+  SH.selEnd = { sid, ds };
+  paintSel();
+}
+document.addEventListener('mouseup', () => { if (SH.drag) { SH.drag = false; render(); } });
+function paintSel() {
+  const set = {}; selRange().forEach(x => set[x.sid + '|' + x.ds] = true);
+  document.querySelectorAll('.sh-tbl td.cell').forEach(td => {
+    const on = set[td.dataset.k];
+    td.classList.toggle('insel', !!on);
+    td.classList.toggle('sel', !!SH.sel && td.dataset.k === SH.sel.sid + '|' + SH.sel.ds);
+  });
+}
+
+function pushUndo() {
+  SH.undo.push(JSON.stringify(SH.cells));
+  if (SH.undo.length > 50) SH.undo.shift();
+}
+function undoShift() {
+  if (!SH.undo.length) { toast('元に戻せる操作がありません'); return; }
+  SH.cells = JSON.parse(SH.undo.pop());
+  SH.dirty = true; SH.buf = null;
+  reEval(); render();
 }
 
 function putCell(sid, ds, val) {
   if (!SH.cells[sid]) SH.cells[sid] = {};
   if (val) SH.cells[sid][ds] = val; else delete SH.cells[sid][ds];
   SH.dirty = true;
+}
+// 選んでいるマスすべてに fn(今の値) の結果を入れる
+function applySel(fn, advance) {
+  const cells = selRange();
+  if (!cells.length) return;
+  pushUndo();
+  cells.forEach(x => putCell(x.sid, x.ds, fn((SH.cells[x.sid] || {})[x.ds], x)));
   reEval();
+  if (advance && !isMulti()) moveSel(0, 1); else render();
+}
+function setSym(sym, advance = true) {
+  sym = normSym(sym);
+  applySel(() => ({ 記号: sym, 調整: '' }), advance);
 }
 function setCellPat(i, advance = true) {
   const p = SH.data.patterns[i]; if (!p || !SH.sel) return;
-  putCell(SH.sel.sid, SH.sel.ds, { 記号: p.記号, 調整: '' });
-  if (advance) moveSel(0, 1, true); else render();
+  SH.buf = null;
+  setSym(p.記号, advance);
+}
+// 半休との組み合わせ：front=前半だけ勤務（1半）／後半だけ勤務（半5）
+function halfCell(front) {
+  const pm = {}; SH.data.patterns.forEach(p => pm[p.記号] = p);
+  let changed = 0;
+  applySel(c => {
+    if (!c || !c.記号) return c;
+    const base = c.記号.replace(/^半/, '').replace(/半$/, '');
+    if (!pm[base] || pm[base].種別 !== '勤務') return c;
+    const sym = front ? base + '半' : '半' + base;
+    changed++;
+    return { 記号: c.記号 === sym ? base : sym, 調整: c.調整 || '' };
+  }, false);
+  if (!changed) toast('先に番（1〜9など）を入れてから押してください');
 }
 function adjCell(delta) {
-  const { sid, ds } = SH.sel;
-  const c = (SH.cells[sid] || {})[ds];
-  if (!c) { toast('先に番を選んでください'); return; }
-  const a = Math.round(((Number(c.調整) || 0) + delta) * 10) / 10;
-  putCell(sid, ds, { 記号: c.記号, 調整: a ? String(a) : '' });
-  render();
+  applySel(c => {
+    if (!c || !c.記号) return c;
+    const a = Math.round(((Number(c.調整) || 0) + delta) * 10) / 10;
+    return { 記号: c.記号, 調整: a ? String(a) : '' };
+  }, false);
 }
 function customCell() {
   const v = prompt('時刻を入力してください（例：8:00-16:00）');
   if (v == null) return;
-  if (!/^\d{1,2}:\d{2}\s*[-~〜～]\s*\d{1,2}:\d{2}$/.test(v.trim())) { toast('「8:00-16:00」の形で入力してください'); return; }
-  putCell(SH.sel.sid, SH.sel.ds, { 記号: v.trim().replace(/\s/g, '').replace(/[~〜～]/, '-'), 調整: '' });
-  render();
+  const s = normSym(v).replace(/[~〜～]/, '-');
+  if (!/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(s)) { toast('「8:00-16:00」の形で入力してください'); return; }
+  setSym(s, false);
 }
-function clearCell() { putCell(SH.sel.sid, SH.sel.ds, null); render(); }
+function clearCell() { SH.buf = null; applySel(() => null, false); }
+function typeSym(inputId) {
+  const el = document.getElementById(inputId);
+  const s = normSym(el.value).replace(/h/g, '半');
+  const alias = { k: '休', x: '×', y: '有' };
+  const sym = alias[s] ? symOfType(alias[s]) : s;
+  if (!sym) return;
+  if (!symValid(sym)) { toast(`「${sym}」は勤務パターンにありません（設定で追加できます）`); }
+  setSym(sym, true);
+  setTimeout(() => { const e = document.getElementById(inputId); if (e) e.focus(); }, 0);
+}
+// その園で「休」「×」「有」「半」にあたる記号（他園で記号が違っても動くように）
+function symOfType(ch) {
+  const t = { '休': '公休', '×': '希望休', '有': '有給', '半': '半休' }[ch];
+  const p = SH.data.patterns.find(x => x.種別 === t);
+  return p ? p.記号 : ch;
+}
 
-function moveSel(dr, dc, quiet) {
+function paletteHTML() {
+  const d = SH.data, sel = SH.sel;
+  const st = d.staff.find(s => s.id === sel.sid);
+  const c = (SH.cells[sel.sid] || {})[sel.ds];
+  const r = (SH.req[sel.sid] || {})[sel.ds];
+  const flags = isMulti() ? [] : (((SH.ev.cellFlags[sel.sid] || {})[sel.ds]) || []);
+  const wd = WD_S[new Date(sel.ds).getDay()];
+  const n = selRange().length;
+  const reqTxt = !isMulti() && r ? `<span class="badge b-open">${esc(r.種別 === '番希望' ? r.値 + '番希望' : r.種別 === '時間希望' ? r.値 : r.種別)}</span>` : '';
+  const title = isMulti() ? `<b>${n}マスを選択中</b> <span class="muted">（押した記号がまとめて入ります）</span>`
+    : `<b>${esc(st ? st.職員名 : '')}</b> ${Number(sel.ds.slice(8))}日（${wd}）`;
+  const btn = (p, i) => `<button class="pal-btn ${c && c.記号 === p.記号 && !isMulti() ? 'on' : ''} ${p.種別 !== '勤務' ? 'pal-off' : ''}" onclick="setCellPat(${i})" title="${esc(p.開始 ? p.開始 + '〜' + p.終了 : p.種別)}">${esc(p.記号)}</button>`;
+  const work = d.patterns.map((p, i) => p.種別 === '勤務' ? btn(p, i) : '').join('');
+  const off = d.patterns.map((p, i) => p.種別 !== '勤務' ? btn(p, i) : '').join('');
+  const base = c && c.記号 ? c.記号.replace(/^半/, '').replace(/半$/, '') : '';
+  const isWork = d.patterns.some(p => p.記号 === base && p.種別 === '勤務');
+  const ex = isWork ? base : '1';
+  return `<div class="palette">
+    <div class="pal-head">${title} ${reqTxt}
+      ${flags.map(f => `<span class="pal-flag ${f.level}">${esc(f.msg)}</span>`).join('')}
+      <span class="sh-spacer"></span>
+      <button class="sheet-x" onclick="undoShift()" title="元に戻す（Ctrl+Z）"><i class="ti ti-arrow-back-up"></i></button>
+      <button class="sheet-x" onclick="moveSel(0,-1)" title="前の日"><i class="ti ti-chevron-left"></i></button>
+      <button class="sheet-x" onclick="moveSel(0,1)" title="次の日"><i class="ti ti-chevron-right"></i></button>
+      <button class="sheet-x" onclick="SH.sel=null;SH.selEnd=null;render()"><i class="ti ti-x"></i></button></div>
+    <div class="pal-row"><span class="pal-lbl">勤務</span><div class="pal-btns">${work}</div></div>
+    <div class="pal-row"><span class="pal-lbl">休み</span><div class="pal-btns">${off}
+      <button class="pal-btn pal-half" onclick="halfCell(true)" title="前半だけ勤務して後半は半休">${esc(ex)}半</button>
+      <button class="pal-btn pal-half" onclick="halfCell(false)" title="前半は半休で後半だけ勤務">半${esc(ex)}</button></div></div>
+    <div class="pal-row"><span class="pal-lbl">調整</span><div class="pal-btns">
+      <button class="pal-btn pal-adj" onclick="adjCell(0.5)">+0.5</button>
+      <button class="pal-btn pal-adj" onclick="adjCell(-0.5)">−0.5</button>
+      <button class="pal-btn pal-adj" onclick="customCell()">時刻</button>
+      <button class="pal-btn pal-clear" onclick="clearCell()" title="消す（Delete）"><i class="ti ti-eraser"></i></button>
+      <span class="pal-type"><input class="input" id="palType" placeholder="直接入力（例：10・1半・半5）" onkeydown="if(event.key==='Enter'){event.preventDefault();typeSym('palType')}" autocomplete="off"><button class="pal-btn" onclick="typeSym('palType')">入れる</button></span>
+    </div></div>
+  </div>`;
+}
+
+function moveSel(dr, dc, extend) {
   if (!SH.sel) return;
   const staff = SH.data.staff, days = SH.ev.days;
-  let r = staff.findIndex(s => s.id === SH.sel.sid), c = days.findIndex(d => d.ds === SH.sel.ds);
+  const from = extend ? (SH.selEnd || SH.sel) : SH.sel;
+  let r = staff.findIndex(s => s.id === from.sid), c = days.findIndex(d => d.ds === from.ds);
   r = Math.max(0, Math.min(staff.length - 1, r + dr));
   c = c + dc;
+  if (extend) c = Math.max(0, Math.min(days.length - 1, c));
   if (c >= days.length) { c = 0; r = Math.min(staff.length - 1, r + 1); }
   if (c < 0) { c = days.length - 1; r = Math.max(0, r - 1); }
-  SH.sel = { sid: staff[r].id, ds: days[c].ds };
+  if (extend) SH.selEnd = { sid: staff[r].id, ds: days[c].ds };
+  else { SH.sel = { sid: staff[r].id, ds: days[c].ds }; SH.selEnd = null; }
   render();
-  // 選択したセルが見えるようにスクロール
-  const el = document.querySelector('.sh-tbl td.sel');
+  const el = document.querySelector(extend ? '.sh-tbl td.insel:last-of-type' : '.sh-tbl td.sel');
   if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
+// キーボードでの直接入力。
+// 「1」と押すとすぐ1が入って次の日へ進み、続けて「半」「0」などを押すと、さっきのマスが「1半」「10」に変わる
+function keyType(k) {
+  const alias = { k: '休', x: '×', y: '有', h: '半' };
+  const ch = normSym(k);
+  const syms = knownSyms();
+  const isPrefix = t => syms.some(s => s.startsWith(t));
+  const now = Date.now();
+  // 続きの入力か
+  if (SH.buf && now - SH.buf.at < 2000) {
+    for (const t of [SH.buf.text + ch, SH.buf.text + (ch.toLowerCase() === 'h' ? '半' : ch)]) {
+      if (isPrefix(t)) {
+        SH.buf.text = t; SH.buf.at = now;
+        if (symValid(t)) {
+          pushUndo();
+          putCell(SH.buf.sid, SH.buf.ds, { 記号: t, 調整: '' });
+          reEval(); render();
+        }
+        return true;
+      }
+    }
+  }
+  // 新しい入力
+  let t = ch;
+  if (!isPrefix(t) && alias[ch.toLowerCase()]) t = symOfType(alias[ch.toLowerCase()]);
+  if (!isPrefix(t)) return false;
+  if (!SH.sel) return false;
+  const target = { sid: SH.sel.sid, ds: SH.sel.ds };
+  if (symValid(t)) {
+    if (isMulti()) { SH.buf = null; setSym(t, false); return true; }
+    pushUndo();
+    putCell(target.sid, target.ds, { 記号: t, 調整: '' });
+    reEval();
+    SH.buf = { text: t, sid: target.sid, ds: target.ds, at: now };
+    moveSel(0, 1);
+  } else {
+    SH.buf = { text: t, sid: target.sid, ds: target.ds, at: now };
+  }
+  return true;
+}
+
 document.addEventListener('keydown', e => {
-  if (S.nav !== 'shift' || !SH.sel || S.sheet) return;
+  if (S.nav !== 'shift' || !SH.data || S.sheet) return;
   const tag = (e.target.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
   const k = e.key;
-  if (k === 'ArrowRight') { moveSel(0, 1); e.preventDefault(); return; }
-  if (k === 'ArrowLeft') { moveSel(0, -1); e.preventDefault(); return; }
-  if (k === 'ArrowDown') { moveSel(1, 0); e.preventDefault(); return; }
-  if (k === 'ArrowUp') { moveSel(-1, 0); e.preventDefault(); return; }
+  if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { undoShift(); e.preventDefault(); return; }
+  if (!SH.sel) return;
+  if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'c') { copySel(); e.preventDefault(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const dirs = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] };
+  if (dirs[k]) { SH.buf = null; moveSel(dirs[k][0], dirs[k][1], e.shiftKey); e.preventDefault(); return; }
+  if (k === 'Enter') { SH.buf = null; moveSel(e.shiftKey ? -1 : 1, 0); e.preventDefault(); return; }
+  if (k === 'Tab') { SH.buf = null; moveSel(0, e.shiftKey ? -1 : 1); e.preventDefault(); return; }
   if (k === 'Delete' || k === 'Backspace') { clearCell(); e.preventDefault(); return; }
-  if (k === 'Escape') { SH.sel = null; render(); return; }
-  const pats = SH.data.patterns;
-  const byType = t => pats.findIndex(p => p.種別 === t);
-  const map = { k: byType('公休'), x: byType('希望休'), y: byType('有給'), h: byType('半休') };
-  let i = pats.findIndex(p => p.記号 === k);
-  if (i < 0 && map[k.toLowerCase()] !== undefined) i = map[k.toLowerCase()];
-  if (i >= 0) { setCellPat(i); e.preventDefault(); }
+  if (k === 'Escape') { SH.sel = null; SH.selEnd = null; SH.buf = null; render(); return; }
+  if (k.length === 1 && keyType(k)) e.preventDefault();
 });
 
+// コピー・貼り付け（Excelとやりとりできるタブ区切り）
+function copySel() {
+  const cells = selRange();
+  const rows = {};
+  cells.forEach(x => { (rows[x.r] = rows[x.r] || []).push(cellText((SH.cells[x.sid] || {})[x.ds])); });
+  const text = Object.keys(rows).sort((a, b) => a - b).map(r => rows[r].join('\t')).join('\n');
+  const done = () => toast(`${cells.length}マスをコピーしました`);
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  else fallbackCopy(text, done);
+}
+document.addEventListener('paste', e => {
+  if (S.nav !== 'shift' || !SH.data || !SH.sel || S.sheet) return;
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea') return;
+  const text = (e.clipboardData || window.clipboardData).getData('text');
+  if (!text) return;
+  e.preventDefault();
+  const staff = SH.data.staff, days = SH.ev.days;
+  const r0 = staff.findIndex(s => s.id === SH.sel.sid), c0 = days.findIndex(d => d.ds === SH.sel.ds);
+  const lines = text.replace(/\r/g, '').replace(/\n$/, '').split('\n').map(l => l.split('\t'));
+  pushUndo();
+  let n = 0;
+  lines.forEach((cols, i) => cols.forEach((v, j) => {
+    const st = staff[r0 + i], day = days[c0 + j];
+    if (!st || !day) return;
+    const m = /^(.*?)([+-]\d+(?:\.\d+)?)?$/.exec(normSym(v));
+    const sym = m[1], adj = m[2] ? String(Number(m[2])) : '';
+    putCell(st.id, day.ds, sym ? { 記号: sym, 調整: adj } : null); n++;
+  }));
+  reEval(); render();
+  toast(`${n}マスを貼り付けました（Ctrl+Zで元に戻せます）`);
+});
 // ---------- 保存・状態 ----------
 async function saveShift() {
   if (SH.busy) return;
@@ -333,6 +538,7 @@ function genSheetHTML() {
 function runGenerate(mode) {
   if (mode === 'all' && Object.values(SH.cells).some(r => Object.keys(r).length) && !confirm('入力済みのシフトを消して作り直します。よろしいですか？')) return;
   const t0 = Date.now();
+  pushUndo();
   SH.cells = ShiftRules.generate(shiftCtx(), mode);
   SH.dirty = true;
   reEval();
@@ -425,8 +631,9 @@ function rulesSheetHTML() {
     <div class="grid2">
       ${ShiftRules.AGE_GROUPS.map((g, i) => `<div class="field"><label>${g}：児童何人に1人</label>${num('r_div_' + i, r.割る数[g])}</div>`).join('')}
       <div class="field"><label>最低人数</label>${num('r_min', r.最低人数)}</div>
+      <div class="field"><label>保育士の割合（類型）</label><select class="input" id="r_hr">${[50, 75, 100].map(x => `<option value="${x}" ${Number(r.保育士割合) === x ? 'selected' : ''}>${x}%（保育士比率${x}%型）</option>`).join('')}</select></div>
     </div>
-    <div class="note">3歳15・4歳以上25は配置改善加算の基準です。加算を受けていない場合は20・30にしてください。必要数＝各年齢の（児童数÷人数を小数第1位で切り捨て）の合計＋1を四捨五入。</div>
+    <div class="note">3歳15・4歳以上25は配置改善加算の基準です。加算を受けていない場合は20・30にしてください。保育士の割合は、園の類型（保育士比率100%型・75%型・50%型）に合わせてください（それ以外の保育従事者は子育て支援員など）。休憩で抜ける時間帯も、この基準を満たすように判定・自動作成します。必要数＝各年齢の（児童数÷人数を小数第1位で切り捨て）の合計＋1を四捨五入。</div>
 
     <div class="rule-sec">早番・遅番</div>
     <div class="grid2">
@@ -464,6 +671,7 @@ function readRulesForm() {
   r.開所 = v('r_open') || r.開所; r.閉所 = v('r_close') || r.閉所; r.土曜閉所 = v('r_close_sat') || r.閉所;
   ShiftRules.AGE_GROUPS.forEach((g, i) => { if (v('r_div_' + i) !== undefined) r.割る数[g] = n('r_div_' + i) || 1; });
   r.最低人数 = n('r_min') || 2;
+  r.保育士割合 = n('r_hr') || 50;
   r.早番 = { 番: v('r_e_sym'), 人数: n('r_e_n') || 0 };
   r.遅番 = { 平日: v('r_l_wd'), 土曜: v('r_l_sat'), 人数: n('r_l_n') || 0 };
   r.連勤上限 = n('r_run') || 0;

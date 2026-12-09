@@ -340,8 +340,9 @@ function requestBodyHTML() {
 
   // カレンダー
   const first = weekday(dateStr(ym, 1));
-  let cells = WD.map((w, i) => `<div class="cal-h ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</div>`).join('');
-  for (let i = 0; i < first; i++) cells += `<div class="cal-d blank"></div>`;
+  const ws = weekStart();
+  let cells = [0, 1, 2, 3, 4, 5, 6].map(k => (k + ws) % 7).map(i => `<div class="cal-h ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${WD[i]}</div>`).join('');
+  for (let i = 0; i < (first - ws + 7) % 7; i++) cells += `<div class="cal-d blank"></div>`;
   const n = daysIn(ym);
   for (let day = 1; day <= n; day++) {
     const ds = dateStr(ym, day), wd = weekday(ds);
@@ -709,6 +710,10 @@ async function deleteStaffForm() {
 // ============================================================
 //  設定
 // ============================================================
+// カレンダーの週の始まり（0=日曜、1=月曜）。端末ごとに保存
+function weekStart() { return localStorage.getItem('shift_week_start') === '1' ? 1 : 0; }
+function setWeekStart(v) { localStorage.setItem('shift_week_start', String(v)); render(); toast(v ? '月曜はじまりにしました' : '日曜はじまりにしました'); }
+
 function settingsHTML() {
   const me = S.boot.me;
   let html = `<div class="page-narrow">
@@ -716,6 +721,8 @@ function settingsHTML() {
     <div class="card">
       <div class="row"><div class="row-main"><div class="row-title">${esc(me.職員名)}</div><div class="row-sub">${esc(me.園)}・${esc(me.権限)}</div></div></div>
       <div class="row tap" onclick="openPinSheet()"><div class="row-main"><div class="row-title">PINを変更する</div></div><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>
+      <div class="row"><div class="row-main"><div class="row-title">カレンダーの週の始まり</div><div class="row-sub">この端末だけの設定です</div></div>
+        <div class="seg">${[[0, '日曜'], [1, '月曜']].map(([v, l]) => `<button class="chip ${weekStart() === v ? 'on' : ''}" onclick="setWeekStart(${v})">${l}</button>`).join('')}</div></div>
       <div class="row tap" onclick="doLogout()"><div class="row-main"><div class="row-title" style="color:var(--rd)">ログアウト</div></div><i class="ti ti-logout" style="color:var(--rd)"></i></div>
     </div>`;
 

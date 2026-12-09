@@ -205,7 +205,19 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .pal-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;margin-bottom:6px}
 .pal-flag{font-size:11px;border-radius:4px;padding:1px 6px}
 .pal-flag.error{background:var(--rd-l);color:var(--rd)}.pal-flag.warn{background:var(--gd-l);color:#7A5E20}
-.pal-btns{display:flex;gap:5px;flex-wrap:wrap}
+.pal-btns{display:flex;gap:5px;flex-wrap:wrap;align-items:center;flex:1}
+.seg{display:flex;gap:6px;flex-shrink:0}
+.pal-row{display:flex;gap:8px;align-items:flex-start;margin-bottom:5px}
+.pal-lbl{font-size:11px;color:var(--tx3);width:28px;flex-shrink:0;padding-top:9px}
+.pal-btn.pal-half{background:#F3ECDC;color:#7A5E20}
+.pal-type{display:flex;gap:4px;align-items:center;margin-left:auto}
+.pal-type .input{width:190px;padding:7px 8px;font-size:14px}
+.palette{max-height:45vh;overflow-y:auto}
+.sh-help{padding:0 12px 6px;line-height:1.6}
+@media (max-width:699px){.pc-only{display:none}}
+.sh-tbl td.cell{user-select:none;-webkit-user-select:none}
+.sh-tbl td.insel{background:#DCE8F5!important;box-shadow:inset 0 0 0 1px var(--bl)}
+@media (max-width:699px){.pal-type{margin-left:0;width:100%}.pal-type .input{flex:1;width:auto}.pal-btn{min-width:38px;padding:8px 4px}}
 .pal-btn{min-width:40px;padding:8px 6px;border:1px solid var(--br2);background:#fff;border-radius:var(--r-sm);font-weight:700;cursor:pointer}
 .pal-btn.on{background:var(--bl);color:#fff;border-color:var(--bl)}
 .pal-btn.pal-off{background:var(--bg3)}
@@ -232,10 +244,10 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=4"></script>
-<script src="mock.js?v=4"></script>
-<script src="api.js?v=4"></script>
-<script src="app.js?v=4"></script>
-<script src="shift.js?v=4"></script>
+<script src="rules.js?v=5"></script>
+<script src="mock.js?v=5"></script>
+<script src="api.js?v=5"></script>
+<script src="app.js?v=5"></script>
+<script src="shift.js?v=5"></script>
 </body>
 </html>
