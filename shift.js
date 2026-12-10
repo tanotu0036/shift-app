@@ -137,7 +137,7 @@ function shiftTableHTML() {
       const reqTitle = r ? (r.種別 === '番希望' ? r.値 + '番希望' : r.種別 === '時間希望' ? '時間希望：' + r.値 : r.種別) : '';
       const title = [reqTitle, ...flags.map(f => f.msg)].filter(Boolean).join('\n');
       const ghost = !c && r ? `<span class="ghost">${esc(r.種別 === '休み希望' ? symOfType('×') : r.種別 === '有給希望' ? symOfType('有') : r.種別 === '番希望' ? r.値 : '時')}</span>` : '';
-      tds += `<td class="cell ${dcls(day)} ${cellKindClass(info)} ${fl} ${sel}" title="${esc(title)}" data-k="${st.id}|${day.ds}" onclick="selCell('${st.id}','${day.ds}',event)" onmousedown="cellDown('${st.id}','${day.ds}',event)" onmouseenter="cellEnter('${st.id}','${day.ds}')">${esc(cellText(c))}${ghost}${r ? '<span class="req-dot"></span>' : ''}</td>`;
+      tds += `<td class="cell ${dcls(day)} ${cellKindClass(info)} ${fl} ${sel}" title="${esc(title)}" data-k="${st.id}|${day.ds}" onclick="selCell('${st.id}','${day.ds}',event)" onmousedown="cellDown('${st.id}','${day.ds}',event)" onmouseenter="cellEnter('${st.id}','${day.ds}')">${esc(cellText(c))}${ghost}${r ? '<span class="req-dot"></span>' : ''}${borderSpan(st.id, day.d)}</td>`;
     });
     const offCls = sum.assigned && sum.off !== sum.offTarget ? 'bad' : '';
     const vals = [
@@ -364,6 +364,11 @@ function paletteHTML() {
     <div class="pal-row"><span class="pal-lbl">休み</span><div class="pal-btns">${off}
       <button class="pal-btn pal-half" onclick="halfCell(true)" title="前半だけ勤務して後半は半休">${esc(ex)}半</button>
       <button class="pal-btn pal-half" onclick="halfCell(false)" title="前半は半休で後半だけ勤務">半${esc(ex)}</button></div></div>
+    <div class="pal-row"><span class="pal-lbl">罫線</span><div class="pal-btns">
+      ${[['b', 'ti-border-bottom', '下'], ['t', 'ti-border-top', '上'], ['l', 'ti-border-left', '左'], ['r', 'ti-border-right', '右'], ['box', 'ti-border-outer', '外枠'], ['grid', 'ti-border-all', '格子']].map(([k, ic, t]) => `<button class="pal-btn pal-bd" onclick="applyBorder('${k}')" title="選んだ範囲の${t}に線を引く"><i class="ti ${ic}"></i>${t}</button>`).join('')}
+      <button class="pal-btn pal-bd ${SH.bw === 1 ? 'on' : ''}" onclick="SH.bw=1;render()" title="細い線">細</button><button class="pal-btn pal-bd ${SH.bw === 2 ? 'on' : ''}" onclick="SH.bw=2;render()" title="太い線">太</button>
+      <button class="pal-btn pal-bd" onclick="applyBorder('clear')" title="選んだ範囲の罫線を消す"><i class="ti ti-border-none"></i>消す</button>
+      <span class="muted" style="font-size:11px">先生と日付に付くので、毎月同じ位置に出ます</span></div></div>
     <div class="pal-row"><span class="pal-lbl">調整</span><div class="pal-btns">
       <button class="pal-btn pal-adj" onclick="adjCell(0.5)">+0.5</button>
       <button class="pal-btn pal-adj" onclick="adjCell(-0.5)">−0.5</button>
@@ -723,3 +728,51 @@ function ruleMemoHTML() {
 // 土曜日の列の色：付ける／付けない（端末ごとに保存。日付の見出しの色は残す）
 function satColorOn() { return localStorage.getItem('shift_sat_color') !== '0'; }
 function setSatColor(on) { localStorage.setItem('shift_sat_color', on ? '1' : '0'); render(); }
+
+// ---------- 自分で引く罫線 ----------
+// 園のルールJSON「罫線」に保存。キー「職員id|日（1〜31）」→ { t, b, l, r }（1=細線 2=太線）。先生と日付に付くので毎月同じ位置に出る
+SH.bw = 2;
+function borderMap() { return ((SH.data && SH.data.rules) || S.boot.rules || {}).罫線 || {}; }
+function borderSpan(sid, d) {
+  const o = borderMap()[sid + '|' + d]; if (!o) return '';
+  const w = v => v === 2 ? '2px solid #2F2A22' : '1px solid #2F2A22';
+  const st = [['t', 'top'], ['b', 'bottom'], ['l', 'left'], ['r', 'right']].filter(([k]) => o[k]).map(([k, n]) => `border-${n}:${w(o[k])}`).join(';');
+  return st ? `<span class="bd" style="${st}"></span>` : '';
+}
+async function applyBorder(kind) {
+  const cells = selRange(); if (!cells.length) return;
+  const staff = SH.data.staff, days = SH.ev.days;
+  const r0 = Math.min(...cells.map(x => x.r)), r1 = Math.max(...cells.map(x => x.r));
+  const c0 = Math.min(...cells.map(x => x.c)), c1 = Math.max(...cells.map(x => x.c));
+  const old = borderMap(), map = JSON.parse(JSON.stringify(old));
+  const set = (r, c, side, w) => {
+    if (r < 0 || c < 0 || r >= staff.length || c >= days.length) return;
+    const k = staff[r].id + '|' + days[c].d; const o = map[k] || {};
+    if (w) o[side] = w; else delete o[side];
+    if (Object.keys(o).length) map[k] = o; else delete map[k];
+  };
+  const w = SH.bw;
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    if (kind === 'clear') { ['t', 'b', 'l', 'r'].forEach(sd => set(r, c, sd, 0)); continue; }
+    if (kind === 'grid') { ['t', 'b', 'l', 'r'].forEach(sd => set(r, c, sd, w)); continue; }
+    if ((kind === 'b' || kind === 'box') && r === r1) set(r, c, 'b', w);
+    if ((kind === 't' || kind === 'box') && r === r0) set(r, c, 't', w);
+    if ((kind === 'l' || kind === 'box') && c === c0) set(r, c, 'l', w);
+    if ((kind === 'r' || kind === 'box') && c === c1) set(r, c, 'r', w);
+  }
+  if (kind === 'clear') {   // となりのマスから引いた、範囲の外側の線も消す
+    for (let c = c0; c <= c1; c++) { set(r0 - 1, c, 'b', 0); set(r1 + 1, c, 't', 0); }
+    for (let r = r0; r <= r1; r++) { set(r, c0 - 1, 'r', 0); set(r, c1 + 1, 'l', 0); }
+  }
+  const put = m => {
+    SH.data.rules = Object.assign({}, SH.data.rules || {}, { 罫線: m });
+    if (S.boot.rules) S.boot.rules.罫線 = m; else S.boot.rules = { 罫線: m };
+    if (typeof RP !== 'undefined' && RP.r) RP.r.罫線 = m;
+  };
+  put(map); render();
+  try {
+    const r = ShiftRules.mergeRules(S.boot.rules); r.罫線 = map;
+    await ShiftAPI.saveRules(S.garden, r);
+    toast(kind === 'clear' ? '罫線を消しました' : '罫線を引きました');
+  } catch (e) { put(old); render(); handleError(e); }
+}
