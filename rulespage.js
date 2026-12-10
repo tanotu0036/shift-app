@@ -1,0 +1,383 @@
+// ============================================================
+//  シフト作成ルール（園ごと）— パソコン向けの1ページ
+//  ・開所時間、配置基準、早番遅番、休憩
+//  ・園児数（在籍）と、時間ごとの園児数（登降園の記録CSVから計算）
+//  ・細かいルール（定型。自動でチェック・自動作成に反映）
+//  ・ルールメモ（自由記述。シフト表の上に表示）
+// ============================================================
+
+const RP = { r: null, dirty: false, csv: null };
+const RULE_TYPES = ['番の人数', '時間帯の人数', '同時に休まない', '番の回数'];
+
+function openRulesSheet() { go('rules'); }
+function loadRulesPage() {
+  RP.r = ShiftRules.mergeRules(S.boot.rules);
+  RP.dirty = false; RP.csv = null;
+  render();
+}
+
+// ---------- 値の変更 ----------
+function rpPath(path) {
+  const ks = String(path).split('.');
+  let o = RP.r;
+  ks.slice(0, -1).forEach(k => { o = o[k]; });
+  return [o, ks[ks.length - 1]];
+}
+function rpSet(path, val, rerender) {
+  const [o, k] = rpPath(path);
+  o[k] = val;
+  rpDirty();
+  if (rerender) render();
+}
+function rpNum(path, val, rerender) { rpSet(path, val === '' ? '' : Number(val), rerender); }
+function rpToggle(path, val) {
+  const [o, k] = rpPath(path);
+  const a = Array.isArray(o[k]) ? o[k] : (o[k] = []);
+  const i = a.indexOf(val);
+  if (i < 0) a.push(val); else a.splice(i, 1);
+  rpDirty(); render();
+}
+function rpDirty() {
+  RP.dirty = true;
+  const b = document.getElementById('rpSave');
+  if (b) { b.className = 'btn btn-primary'; b.innerHTML = '<i class="ti ti-device-floppy"></i>保存する'; }
+}
+async function rpSave() {
+  const b = document.getElementById('rpSave'); if (b) b.disabled = true;
+  try {
+    const r = JSON.parse(JSON.stringify(RP.r));
+    r.登園率 = (r.登園率 || []).filter(x => x[0]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    await ShiftAPI.saveRules(S.garden, r);
+    S.boot.rules = r;
+    if (SH.data) { SH.data.rules = r; reEval(); }
+    RP.dirty = false;
+    toast('ルールを保存しました');
+  } catch (e) { handleError(e); }
+  render();
+}
+
+// ---------- 画面 ----------
+function rulesPageHTML() {
+  if (!isCreator()) return '<div class="empty">作成者だけが使えます</div>';
+  const r = RP.r;
+  const pats = (S.boot.patterns || []).filter(p => p.種別 === '勤務');
+  const psel = (path, val, extra = []) => `<select class="input" onchange="rpSet('${path}', this.value)">${extra.concat(pats.map(p => p.記号)).map(s => `<option ${String(s) === String(val) ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>`;
+  const num = (path, val, step = 1, w = '') => `<input class="input" type="number" step="${step}" value="${esc(val == null ? '' : val)}" onchange="rpNum('${path}', this.value)" ${w ? `style="width:${w}"` : ''}>`;
+  const time = (path, val) => `<input class="input" type="time" value="${esc(val || '')}" onchange="rpSet('${path}', this.value)">`;
+  const wdChips = (path, arr) => `<div class="chips">${WD_S.map((w, i) => `<button class="chip chip-sm ${(arr || []).includes(i) ? 'on' : ''}" onclick="rpToggle('${path}', ${i})">${w}</button>`).join('')}</div>`;
+
+  const head = `<div class="rp-bar">
+    <div class="rp-title"><i class="ti ti-adjustments"></i>シフト作成ルール（${esc(S.garden)}）</div>
+    <span class="sh-spacer"></span>
+    ${RP.dirty ? '<span class="muted">保存していない変更があります</span>' : ''}
+    <button class="btn ${RP.dirty ? 'btn-primary' : 'btn-ghost'}" id="rpSave" onclick="rpSave()"><i class="ti ti-device-floppy"></i>${RP.dirty ? '保存する' : '保存済み'}</button>
+  </div>`;
+
+  const basic = `<div class="rp-card"><h4><i class="ti ti-clock"></i>開所時間・休園日</h4>
+    <div class="rp-form">
+      <label>開所</label>${time('開所', r.開所)}
+      <label>閉所（平日）</label>${time('閉所', r.閉所)}
+      <label>閉所（土曜）</label>${time('土曜閉所', r.土曜閉所 || r.閉所)}
+      <label>休園曜日</label>${wdChips('休園曜日', r.休園曜日)}
+    </div>
+    <div class="note">祝日は自動で休園日になります。</div></div>`;
+
+  const ratio = `<div class="rp-card"><h4><i class="ti ti-users-group"></i>配置基準（企業主導型保育事業）</h4>
+    <div class="rp-form">
+      ${ShiftRules.AGE_GROUPS.map(g => `<label>${g}</label><div class="rp-inline">児童 ${num('割る数.' + g, r.割る数[g], 1, '70px')} 人に保育従事者1人</div>`).join('')}
+      <label>最低人数</label><div class="rp-inline">${num('最低人数', r.最低人数, 1, '70px')} 人（児童がいる時間はつねに）</div>
+      <label>保育士の割合</label><select class="input" onchange="rpNum('保育士割合', this.value)">${[50, 75, 100].map(x => `<option value="${x}" ${Number(r.保育士割合) === x ? 'selected' : ''}>${x}%（保育士比率${x}%型）</option>`).join('')}</select>
+    </div>
+    <div class="note">必要数＝各年齢の（児童数÷人数を小数第1位で切り捨て）の合計＋1を四捨五入。3歳15・4歳以上25は配置改善加算の基準（加算なしなら20・30）。休憩で抜ける時間帯も、この基準を満たすか判定します。</div></div>`;
+
+  const shifts = `<div class="rp-card"><h4><i class="ti ti-sunrise"></i>早番・遅番・連勤</h4>
+    <div class="rp-form">
+      <label>早番</label><div class="rp-inline">${psel('早番.番', r.早番.番)} 番を ${num('早番.人数', r.早番.人数, 1, '60px')} 人</div>
+      <label>遅番（平日）</label><div class="rp-inline">${psel('遅番.平日', r.遅番.平日)} 番</div>
+      <label>遅番（土曜）</label><div class="rp-inline">${psel('遅番.土曜', r.遅番.土曜)} 番</div>
+      <label>最終の番の人数</label><div class="rp-inline">${num('遅番.人数', r.遅番.人数, 1, '60px')} 人</div>
+      <label>連勤の上限</label><div class="rp-inline">${num('連勤上限', r.連勤上限, 1, '60px')} 日まで</div>
+    </div>
+    <div class="note">早番・その日の最終の番には、人数分と保育士1名以上が必要として判定します。</div></div>`;
+
+  const brk = `<div class="rp-card"><h4><i class="ti ti-coffee"></i>休憩</h4>
+    <div class="rp-form">
+      <label>休憩が必要な勤務</label><div class="rp-inline">${num('休憩.対象時間', r.休憩.対象時間, 0.5, '70px')} 時間を超える勤務</div>
+      <label>休憩の長さ</label><div class="rp-inline">${num('休憩.長さ', r.休憩.長さ, 15, '70px')} 分</div>
+      <label>取れない時間</label><div class="rp-inline">勤務の最初と最後の ${num('休憩.除外', r.休憩.除外, 15, '70px')} 分</div>
+    </div>
+    <div class="note">休憩の時刻は入力しません。アプリが「回せる時間」に自動で割り当てて、回せるかを判定します。</div></div>`;
+
+  return `<div class="rp">${head}
+    <div class="rp-grid">${basic}${ratio}${shifts}${brk}</div>
+    ${kidsHTML()}
+    ${stayHTML()}
+    ${customRulesHTML()}
+    <div class="rp-card"><h4><i class="ti ti-notes"></i>その他のルール（自由に書けます）</h4>
+      <textarea class="input rp-memo" placeholder="例：&#10;・4月は新入園児が慣れるまで0歳に保育士を1名多くつける&#10;・Aさんは第2・第4土曜は休み&#10;・行事の前日は全員出勤" oninput="rpSet('ルールメモ', this.value)">${esc(r.ルールメモ || '')}</textarea>
+      <div class="note">ここに書いたルールは、シフト表の上に表示されます（自動のチェックはしません）。上の「細かいルール」で表せないものを書いてください。</div></div>
+  </div>`;
+}
+
+// ---------- 園児数（在籍） ----------
+function kidsHTML() {
+  const r = RP.r;
+  const rows = r.児童.map((c, i) => `<tr>
+      <td><input class="input" value="${esc(c.クラス)}" placeholder="例：ひよこ組" onchange="rpSet('児童.${i}.クラス', this.value)"></td>
+      <td><select class="input" onchange="rpSet('児童.${i}.区分', this.value)">${ShiftRules.AGE_GROUPS.map(g => `<option ${g === c.区分 ? 'selected' : ''}>${g}</option>`).join('')}</select></td>
+      <td><input class="input" type="number" min="0" value="${esc(c.人数)}" onchange="rpNum('児童.${i}.人数', this.value)" style="width:90px"> 人</td>
+      <td><button class="icon-btn" title="削除" onclick="RP.r.児童.splice(${i},1);rpDirty();render()"><i class="ti ti-trash"></i></button></td></tr>`).join('');
+  const total = r.児童.reduce((a, c) => a + (Number(c.人数) || 0), 0);
+  return `<div class="rp-card"><h4><i class="ti ti-mood-kid"></i>クラスと在籍人数</h4>
+    <div class="note" style="margin-bottom:8px"><b>クラス名</b>：園で使っているクラスの名前。<b>年齢区分</b>：配置基準の計算でどの年齢として数えるか。<b>在籍人数</b>：そのクラスに在籍している園児の数（月初の人数）。<br>
+    下の「時間ごとの園児数」を登降園の記録から計算した場合、計算にはそちらを使います。ここの在籍人数は、記録がないときの見込みと、クラス名から年齢区分を判断するのに使います。</div>
+    <table class="rp-tbl"><thead><tr><th>クラス名</th><th>年齢区分</th><th>在籍人数</th><th></th></tr></thead><tbody>${rows}</tbody>
+      <tfoot><tr><td colspan="2" style="text-align:right">合計</td><td><b>${total}</b> 人</td><td></td></tr></tfoot></table>
+    <button class="btn btn-ghost btn-sm" onclick="RP.r.児童.push({クラス:'',区分:'4歳以上',人数:0});rpDirty();render()"><i class="ti ti-plus"></i>クラスを追加</button></div>`;
+}
+
+// ---------- 時間ごとの園児数 ----------
+function stayHTML() {
+  const r = RP.r, st = r.滞在;
+  const statLbl = { p90: '多い日に合わせる（9割の日はこの人数以下）', avg: '平均', max: 'いちばん多い日' };
+  const src = st && st.平日
+    ? `<div class="alert alert-info" style="margin:0 0 10px"><i class="ti ti-file-check"></i><div>
+        <b>登降園の記録から計算しています</b>（${esc(st.期間 || '')}・平日${st.日数 ? st.日数.平日 : '?'}日／土曜${st.日数 ? st.日数.土曜 : '?'}日・${esc(statLbl[st.基準] || '')}）
+        <button class="btn btn-ghost btn-sm" style="margin-left:8px" onclick="if(confirm('記録からの計算をやめて、在籍人数×登園率で計算しますか？')){delete RP.r.滞在;rpDirty();render()}">記録を使わない</button></div></div>`
+    : `<div class="alert alert-warn" style="margin:0 0 10px"><i class="ti ti-info-circle"></i><div>いまは「在籍人数×登園率（下の割合）」で見込んでいます。登降園の記録（CSV）を読み込むと、実際の人数で計算できます。</div></div>`;
+  return `<div class="rp-card"><h4><i class="ti ti-chart-bar"></i>時間ごとの園児数（必要な保育従事者の計算に使います）</h4>
+    ${src}
+    ${csvImportHTML()}
+    ${stayTableHTML()}
+    ${st && st.平日 ? '' : rateHTML()}
+  </div>`;
+}
+function stayTableHTML() {
+  const r = RP.r;
+  const G = ShiftRules.AGE_GROUPS, T = ShiftRules.toMin, F = ShiftRules.fromMin;
+  const s = T(r.開所), e = Math.max(T(r.閉所), T(r.土曜閉所 || r.閉所));
+  if (s == null || e == null) return '';
+  const times = []; for (let t = s; t + 30 <= e; t += 30) times.push(t);
+  const block = (sat) => {
+    const vals = times.map(t => ShiftRules.needAt(r, t, sat));
+    const row = (label, fn, cls = '') => `<tr class="${cls}"><th>${label}</th>${vals.map((v, i) => `<td>${fn(v, times[i]) || ''}</td>`).join('')}</tr>`;
+    return G.map(g => row(g, v => (v.groups || {})[g])).join('')
+      + row('園児 合計', v => v.children, 'tot')
+      + row('必要な保育従事者', v => v.need ? `<b>${v.need}</b>` : '', 'need');
+  };
+  return `<div class="tbl-wrap rp-stay"><table class="tbl"><thead><tr><th class="sticky">時刻</th>${times.map(t => `<th>${F(t)}</th>`).join('')}</tr></thead>
+    <tbody><tr class="grp"><th colspan="${times.length + 1}">平日</th></tr>${block(false)}
+    <tr class="grp"><th colspan="${times.length + 1}">土曜</th></tr>${block(true)}</tbody></table></div>`;
+}
+function rateHTML() {
+  const r = RP.r;
+  const rows = r.登園率.map(([t, v], i) => `<span class="rate-item"><input class="input" type="time" value="${esc(t)}" onchange="RP.r.登園率[${i}][0]=this.value;rpDirty();render()">
+      <input class="input" type="number" value="${esc(v)}" style="width:70px" onchange="RP.r.登園率[${i}][1]=Number(this.value);rpDirty();render()">%
+      <button class="icon-btn" onclick="RP.r.登園率.splice(${i},1);rpDirty();render()"><i class="ti ti-x"></i></button></span>`).join('');
+  return `<details class="rp-details"><summary>割合で見込む（記録がないとき）</summary>
+    <div class="note" style="margin:6px 0">その時刻から次の時刻まで、在籍人数の何％がいるかの見込みです。</div>
+    <div class="rate-list">${rows}</div>
+    <button class="btn btn-ghost btn-sm" onclick="RP.r.登園率.push(['',0]);rpDirty();render()"><i class="ti ti-plus"></i>時刻を追加</button>
+    <div class="rp-inline" style="margin-top:8px">土曜は平日の <input class="input" type="number" value="${esc(r.土曜登園率)}" style="width:70px" onchange="rpNum('土曜登園率', this.value, true)"> ％</div>
+  </details>`;
+}
+
+// ---------- 登降園の記録（CSV）の読み込み ----------
+function csvImportHTML() {
+  const c = RP.csv;
+  if (!c) return `<div class="csv-drop">
+      <b>登降園の記録（CSV）を読み込む</b>　<span class="muted">複数のファイルをまとめて選べます（例：4月〜11月の8か月分）</span><br>
+      <input type="file" accept=".csv,text/csv" multiple onchange="rpReadCSV(this.files)">
+      <div class="note" style="margin-top:6px">1行に「日付・園児（クラス）・登園時刻・降園時刻」があるCSVに対応しています。園児の名前などはこの画面の中だけで使い、保存するのは<b>時間ごとの人数だけ</b>です。</div></div>`;
+  const cols = ['', ...c.header];
+  const sel = (key, label, required) => `<label>${label}${required ? ' <span class="req">*</span>' : ''}</label>
+    <select class="input" onchange="RP.csv.map.${key}=this.value;rpGuessGroups();render()">${cols.map(h => `<option value="${esc(h)}" ${h === c.map[key] ? 'selected' : ''}>${h ? esc(h) : '（なし）'}</option>`).join('')}</select>`;
+  const sample = c.rows.slice(0, 4).map(r => `<tr>${c.header.map(h => `<td>${esc(r[h] || '')}</td>`).join('')}</tr>`).join('');
+  const vals = Object.keys(c.groupCount).sort();
+  const gmap = vals.map(v => `<tr><td>${esc(v || '（空欄）')}</td><td class="muted">${c.groupCount[v]}件</td>
+      <td><select class="input" onchange="RP.csv.groups[${JSON.stringify(v).replace(/"/g, '&quot;')}]=this.value">${['', ...ShiftRules.AGE_GROUPS].map(g => `<option value="${g}" ${c.groups[v] === g ? 'selected' : ''}>${g || '数えない'}</option>`).join('')}</select></td></tr>`).join('');
+  return `<div class="csv-box">
+    <div class="rp-inline"><b><i class="ti ti-file-spreadsheet"></i> ${c.files.length}ファイル・${c.rows.length.toLocaleString()}行</b> <span class="muted">${esc(c.files.join('、'))}</span>
+      <span class="sh-spacer"></span><button class="btn btn-ghost btn-sm" onclick="RP.csv=null;render()">やめる</button></div>
+    <div class="csv-cols">
+      <div class="rp-form">
+        ${sel('date', '日付の列', true)}
+        ${sel('in', '登園時刻の列', true)}
+        ${sel('out', '降園時刻の列', false)}
+        ${sel('cls', 'クラス・年齢の列', true)}
+      </div>
+      <div><div class="note">読み込んだ内容（最初の4行）</div>
+        <div class="tbl-wrap" style="margin:4px 0 0;max-height:160px"><table class="tbl"><thead><tr>${c.header.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${sample}</tbody></table></div></div>
+    </div>
+    ${c.map.cls ? `<div class="note" style="margin:10px 0 4px">クラス・年齢の値を、配置基準の年齢区分に対応させてください（自動で推測しています）。</div>
+      <table class="rp-tbl" style="max-width:520px"><thead><tr><th>CSVの値</th><th>件数</th><th>年齢区分</th></tr></thead><tbody>${gmap}</tbody></table>` : ''}
+    <div class="rp-inline" style="margin-top:10px">集計のしかた
+      <select class="input" style="width:auto" onchange="RP.csv.stat=this.value">${[['p90', '多い日に合わせる（9割の日はこの人数以下）'], ['avg', '平均'], ['max', 'いちばん多い日']].map(([v, l]) => `<option value="${v}" ${c.stat === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <button class="btn btn-green" onclick="rpApplyCSV()"><i class="ti ti-calculator"></i>計算して反映</button></div>
+    <div class="note" style="margin-top:4px">配置基準はいつでも満たす必要があるので、「多い日に合わせる」をおすすめします。日曜の記録は使いません。</div>
+  </div>`;
+}
+
+function decodeCSV(buf) {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf).replace(/^﻿/, ''); }
+  catch (e) { return new TextDecoder('shift_jis').decode(buf); }
+}
+function parseCSVText(text) {
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+      else cur += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(cur); cur = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cur); rows.push(row); row = []; cur = '';
+    } else cur += ch;
+  }
+  if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+  return rows.filter(r => r.some(x => String(x).trim() !== ''));
+}
+const CSV_KEYS = { date: /日付|年月日|日にち|利用日|出席日|date/i, in: /登園|入室|来園|出席時刻|到着|開始|チェックイン|in/i, out: /降園|退室|帰宅|お迎え|終了|チェックアウト|out/i, cls: /クラス|組|年齢|学年|class/i };
+async function rpReadCSV(files) {
+  if (!files || !files.length) return;
+  const all = []; let header = null; const names = [];
+  for (const f of files) {
+    const text = decodeCSV(await f.arrayBuffer());
+    const rows = parseCSVText(text);
+    if (!rows.length) continue;
+    // 見出しの行を探す（先頭10行のうち、項目名らしいものがある行）
+    let hi = rows.slice(0, 10).findIndex(r => r.some(x => CSV_KEYS.date.test(x) || CSV_KEYS.in.test(x)));
+    if (hi < 0) hi = 0;
+    let h = rows[hi].map((x, i) => String(x).trim() || `列${i + 1}`);
+    if (!header) header = h;
+    else {
+      // 2つ目以降のファイル：項目名が少し違っても（登園／登園時刻など）同じ列としてそろえる
+      h = h.map(k => {
+        if (header.includes(k)) return k;
+        const role = ['date', 'out', 'in', 'cls'].find(r => CSV_KEYS[r].test(k));
+        return (role && header.find(x => CSV_KEYS[role].test(x))) || k;
+      });
+    }
+    rows.slice(hi + 1).forEach(r => { const o = {}; h.forEach((k, i) => o[k] = String(r[i] == null ? '' : r[i]).trim()); all.push(o); });
+    names.push(f.name);
+  }
+  if (!header) { toast('CSVを読み込めませんでした'); return; }
+  const guess = re => header.find(h => re.test(h)) || '';
+  const map = { date: guess(CSV_KEYS.date), in: guess(CSV_KEYS.in), out: guess(CSV_KEYS.out), cls: guess(CSV_KEYS.cls) };
+  if (map.out === map.in) map.out = '';
+  RP.csv = { files: names, header, rows: all, map, groups: {}, groupCount: {}, stat: 'p90' };
+  rpGuessGroups();
+  render();
+}
+function toHalfWidth(s) { return String(s || '').replace(/[０-９：／．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)); }
+function guessGroup(v) {
+  const s = toHalfWidth(v);
+  const kid = (RP.r.児童 || []).find(c => c.クラス && s && (s === c.クラス || s.includes(c.クラス)));
+  if (kid) return kid.区分;
+  const m = /(\d)\s*(歳|才)/.exec(s);
+  if (m) { const a = Number(m[1]); return a === 0 ? '0歳' : a <= 2 ? '1・2歳' : a === 3 ? '3歳' : '4歳以上'; }
+  if (/乳児/.test(s)) return '0歳';
+  return '';
+}
+function rpGuessGroups() {
+  const c = RP.csv; c.groupCount = {};
+  if (!c.map.cls) return;
+  c.rows.forEach(r => { const v = r[c.map.cls] || ''; c.groupCount[v] = (c.groupCount[v] || 0) + 1; });
+  Object.keys(c.groupCount).forEach(v => { if (c.groups[v] === undefined) c.groups[v] = guessGroup(v); });
+}
+function csvDate(s) {
+  s = toHalfWidth(s);
+  let m = /(\d{4})\s*[\/\-年.]\s*(\d{1,2})\s*[\/\-月.]\s*(\d{1,2})/.exec(s);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = /(?:R|令和)\s*(\d{1,2})\s*[\/\-年.]\s*(\d{1,2})\s*[\/\-月.]\s*(\d{1,2})/.exec(s);
+  if (m) return `${2018 + Number(m[1])}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  return null;
+}
+function csvTimes(s) {
+  s = toHalfWidth(s);
+  if (/^0?\.\d+$/.test(s)) return [Math.round(Number(s) * 1440)];   // Excelの時刻（1日＝1）
+  const out = []; const re = /(\d{1,2})\s*[:時]\s*(\d{2})/g; let m;
+  while ((m = re.exec(s))) out.push(Number(m[1]) * 60 + Number(m[2]));
+  return out;
+}
+function rpApplyCSV() {
+  const c = RP.csv, mp = c.map;
+  if (!mp.in || !mp.cls || !(mp.date || mp.in)) { toast('日付・登園時刻・クラスの列を選んでください'); return; }
+  const recs = []; let noOut = 0, noGroup = 0, bad = 0;
+  const closeOf = ds => ShiftRules.toMin(new Date(ds).getDay() === 6 ? (RP.r.土曜閉所 || RP.r.閉所) : RP.r.閉所);
+  c.rows.forEach(r => {
+    const date = (mp.date && csvDate(r[mp.date])) || csvDate(r[mp.in]);
+    const ins = csvTimes(r[mp.in]);
+    if (!date || !ins.length) { bad++; return; }
+    const group = c.groups[r[mp.cls] || ''];
+    if (!group) { noGroup++; return; }
+    let out = mp.out ? csvTimes(r[mp.out])[0] : ins[1];
+    if (out == null) { out = closeOf(date); noOut++; }
+    recs.push({ date, group, in: ins[0], out });
+  });
+  const stay = ShiftRules.stayFromRecords(recs, c.stat);
+  if (!stay) { toast('使える記録がありませんでした。列の選び方を確認してください'); return; }
+  stay.作成 = new Date().toISOString().slice(0, 10);
+  RP.r.滞在 = stay;
+  RP.csv = null;
+  rpDirty();
+  render();
+  const msg = [`${recs.length.toLocaleString()}件の記録から計算しました（平日${stay.日数.平日}日・土曜${stay.日数.土曜}日）`];
+  if (noOut) msg.push(`降園時刻がない${noOut}件は閉所まで在園として数えました`);
+  if (noGroup) msg.push(`年齢区分が「数えない」の${noGroup}件は除きました`);
+  if (bad) msg.push(`日付か登園時刻が読めない${bad}行は除きました`);
+  toast(msg.join('。') + '。内容を確認して「保存する」を押してください');
+}
+
+// ---------- 細かいルール（定型） ----------
+function customRulesHTML() {
+  const list = RP.r.細かいルール || [];
+  const pats = (S.boot.patterns || []).filter(p => p.種別 === '勤務').map(p => p.記号);
+  const staff = S.boot.staff || [];
+  const P = i => `細かいルール.${i}`;
+  const sel = (path, val, opts) => `<select class="input rp-s" onchange="rpSet('${path}', this.value)">${opts.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`; }).join('')}</select>`;
+  const n = (path, val) => `<input class="input rp-n" type="number" min="0" value="${esc(val == null ? '' : val)}" onchange="rpNum('${path}', this.value)">`;
+  const wd = (i, arr) => `<span class="rp-wd">${WD_S.map((w, k) => `<button class="chip chip-xs ${(arr || []).includes(k) ? 'on' : ''}" onclick="rpToggle('${P(i)}.曜日', ${k})">${w}</button>`).join('')}</span>`;
+  const people = (i, arr) => `<span class="rp-people">${staff.map(s => `<button class="chip chip-xs ${(arr || []).includes(s.id) ? 'on' : ''}" onclick="rpToggle('${P(i)}.職員', '${esc(s.id)}')">${esc(s.職員名)}</button>`).join('')}</span>`;
+  const rows = list.map((r, i) => {
+    let body = '';
+    if (r.種類 === '番の人数') {
+      body = `${wd(i, r.曜日)}<span class="muted">（えらばない＝毎日）</span>の ${sel(P(i) + '.番', r.番, pats)} 番の ${sel(P(i) + '.対象', r.対象 || '全員', [['全員', '人数'], ['保育士', '保育士の数']])} が ${n(P(i) + '.人数', r.人数)} 名 ${sel(P(i) + '.比較', r.比較 || '以上', ['以上', '以下', 'ちょうど'])}`;
+    } else if (r.種類 === '時間帯の人数') {
+      body = `${wd(i, r.曜日)}<span class="muted">（えらばない＝毎日）</span>の <input class="input rp-t" type="time" value="${esc(r.開始 || '')}" onchange="rpSet('${P(i)}.開始', this.value)">〜<input class="input rp-t" type="time" value="${esc(r.終了 || '')}" onchange="rpSet('${P(i)}.終了', this.value)"> は ${sel(P(i) + '.対象', r.対象 || '保育従事者', ['保育従事者', '保育士', '全職員'])} が ${n(P(i) + '.人数', r.人数)} 名以上`;
+    } else if (r.種類 === '同時に休まない') {
+      body = `${people(i, r.職員)}<br>のうち、同じ日に休めるのは ${n(P(i) + '.人数', r.人数 == null ? 1 : r.人数)} 名まで <span class="muted">（休・×・有給などすべての休み）</span>`;
+    } else if (r.種類 === '番の回数') {
+      body = `${people(i, r.職員)}<span class="muted">（えらばない＝全員）</span><br>の ${sel(P(i) + '.番', r.番, [['遅番', '遅番（すべて）'], ...pats.map(p => [p, p + '番'])])} が、ひと月に ${n(P(i) + '.人数', r.人数)} 回 ${sel(P(i) + '.比較', r.比較 || '以下', ['以下', '以上'])}`;
+    }
+    return `<div class="cr-row ${r.無効 ? 'off' : ''}">
+      <div class="cr-kind">${esc(r.種類)}</div>
+      <div class="cr-body">${body}</div>
+      <div class="cr-side">${sel(P(i) + '.レベル', r.レベル || '必須', [['必須', '必ず守る（赤）'], ['注意', 'できれば（黄）']])}
+        <label class="cr-chk"><input type="checkbox" ${r.無効 ? '' : 'checked'} onchange="rpSet('${P(i)}.無効', !this.checked, true)">使う</label>
+        <button class="icon-btn" title="削除" onclick="RP.r.細かいルール.splice(${i},1);rpDirty();render()"><i class="ti ti-trash"></i></button></div>
+    </div>`;
+  }).join('');
+  const add = {
+    '番の人数': '例：土曜の7番は保育士2名以上',
+    '時間帯の人数': '例：16:00〜18:00は保育士3名以上',
+    '同時に休まない': '例：主任と副主任は同じ日に休まない',
+    '番の回数': '例：遅番は月6回まで',
+  };
+  return `<div class="rp-card"><h4><i class="ti ti-list-check"></i>細かいルール（自動でチェック・自動作成に反映）</h4>
+    ${rows || '<div class="empty" style="padding:14px">まだありません。下のボタンから追加してください。</div>'}
+    <div class="cr-add">${RULE_TYPES.map(t => `<button class="btn btn-ghost btn-sm" onclick="rpAddRule('${t}')" title="${esc(add[t])}"><i class="ti ti-plus"></i>${t}<span class="muted" style="font-weight:400">　${esc(add[t])}</span></button>`).join('')}</div>
+  </div>`;
+}
+function rpAddRule(kind) {
+  const pats = (S.boot.patterns || []).filter(p => p.種別 === '勤務').map(p => p.記号);
+  const base = { 種類: kind, レベル: '必須' };
+  if (kind === '番の人数') Object.assign(base, { 曜日: [], 番: pats[0] || '1', 対象: '全員', 人数: 1, 比較: '以上' });
+  if (kind === '時間帯の人数') Object.assign(base, { 曜日: [], 開始: '16:00', 終了: '18:00', 対象: '保育士', 人数: 2 });
+  if (kind === '同時に休まない') Object.assign(base, { 職員: [], 人数: 1 });
+  if (kind === '番の回数') Object.assign(base, { 職員: [], 番: '遅番', 人数: 6, 比較: '以下' });
+  (RP.r.細かいルール = RP.r.細かいルール || []).push(base);
+  rpDirty(); render();
+}

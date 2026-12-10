@@ -90,7 +90,7 @@ function shiftHTML() {
     : '<div class="empty">問題はありません</div>'}</div>` : '';
 
   return `<div class="section"><div class="chips">${chips}</div></div>
-    ${toolbar}${issues}
+    ${toolbar}${issues}${ruleMemoHTML()}
     <div class="muted sh-help">マスを押して番を選びます。<b>まとめて入力</b>：ドラッグかShift＋クリックで範囲を選んでから記号を押す。<span class="pc-only"><b>キーボード</b>：1〜9・k=休・x=×・y=有・h=半をそのまま打つ（「1」「h」で1半、「h」「5」で半5）。矢印・Enter・Tabで移動、Deleteで消す、Ctrl+Zで元に戻す、Ctrl+C／Ctrl+VでExcelとコピー・貼り付け。</span><span class="req-dot"></span>は希望のある日。日付を押すと30分ごとの配置を確認できます。</div>
     ${shiftTableHTML()}
     ${commentsHTML()}
@@ -597,105 +597,6 @@ function downloadShiftCSV() {
 }
 
 // ============================================================
-//  シフト作成ルール（園ごと）
-// ============================================================
-function openRulesSheet() {
-  const base = (S.nav === 'shift' && SH.data) ? SH.data.rules : S.boot.rules;
-  S.sheet = { type: 'rules', r: ShiftRules.mergeRules(base) };
-  render();
-}
-function rulesSheetHTML() {
-  const r = S.sheet.r;
-  const pats = (S.boot.patterns || []).filter(p => p.種別 === '勤務');
-  const psel = (id, val) => `<select class="input" id="${id}">${pats.map(p => `<option ${p.記号 === String(val) ? 'selected' : ''}>${esc(p.記号)}</option>`).join('')}</select>`;
-  const num = (id, val, step = 1) => `<input class="input" id="${id}" type="number" step="${step}" inputmode="decimal" value="${esc(val)}">`;
-  const kids = r.児童.map((c, i) => `<div class="kid-row">
-      <input class="input" id="k_cls_${i}" value="${esc(c.クラス)}" placeholder="クラス名">
-      <select class="input" id="k_grp_${i}">${ShiftRules.AGE_GROUPS.map(g => `<option ${g === c.区分 ? 'selected' : ''}>${g}</option>`).join('')}</select>
-      <input class="input" id="k_n_${i}" type="number" inputmode="numeric" value="${esc(c.人数)}" placeholder="人数">
-      <button class="sheet-x" onclick="rulesEdit(()=>S.sheet.r.児童.splice(${i},1))"><i class="ti ti-trash"></i></button></div>`).join('');
-  const rates = r.登園率.map(([t, v], i) => `<div class="rate-row">
-      <input class="input" id="rt_t_${i}" type="time" value="${esc(t)}">
-      <input class="input" id="rt_v_${i}" type="number" inputmode="numeric" value="${esc(v)}"><span class="muted">%</span>
-      <button class="sheet-x" onclick="rulesEdit(()=>S.sheet.r.登園率.splice(${i},1))"><i class="ti ti-trash"></i></button></div>`).join('');
-  return `<div class="sheet-h"><h3>シフト作成ルール（${esc(S.garden)}）</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
-    <div class="rule-sec">開所時間・休園日</div>
-    <div class="grid2">
-      <div class="field"><label>開所</label><input class="input" id="r_open" type="time" value="${esc(r.開所)}"></div>
-      <div class="field"><label>閉所</label><input class="input" id="r_close" type="time" value="${esc(r.閉所)}"></div>
-      <div class="field"><label>土曜の閉所</label><input class="input" id="r_close_sat" type="time" value="${esc(r.土曜閉所 || r.閉所)}"></div>
-    </div>
-    <div class="field"><label>休園曜日（祝日は自動で休園）</label><div class="chips">${WD_S.map((w, i) => `<button class="chip ${r.休園曜日.includes(i) ? 'on' : ''}" onclick="rulesEdit(()=>{const a=S.sheet.r.休園曜日;const k=a.indexOf(${i});k<0?a.push(${i}):a.splice(k,1)})">${w}</button>`).join('')}</div></div>
-
-    <div class="rule-sec">配置基準（企業主導型保育事業）</div>
-    <div class="grid2">
-      ${ShiftRules.AGE_GROUPS.map((g, i) => `<div class="field"><label>${g}：児童何人に1人</label>${num('r_div_' + i, r.割る数[g])}</div>`).join('')}
-      <div class="field"><label>最低人数</label>${num('r_min', r.最低人数)}</div>
-      <div class="field"><label>保育士の割合（類型）</label><select class="input" id="r_hr">${[50, 75, 100].map(x => `<option value="${x}" ${Number(r.保育士割合) === x ? 'selected' : ''}>${x}%（保育士比率${x}%型）</option>`).join('')}</select></div>
-    </div>
-    <div class="note">3歳15・4歳以上25は配置改善加算の基準です。加算を受けていない場合は20・30にしてください。保育士の割合は、園の類型（保育士比率100%型・75%型・50%型）に合わせてください（それ以外の保育従事者は子育て支援員など）。休憩で抜ける時間帯も、この基準を満たすように判定・自動作成します。必要数＝各年齢の（児童数÷人数を小数第1位で切り捨て）の合計＋1を四捨五入。</div>
-
-    <div class="rule-sec">早番・遅番</div>
-    <div class="grid2">
-      <div class="field"><label>早番の番</label>${psel('r_e_sym', r.早番.番)}</div>
-      <div class="field"><label>早番の人数</label>${num('r_e_n', r.早番.人数)}</div>
-      <div class="field"><label>遅番の番（平日）</label>${psel('r_l_wd', r.遅番.平日)}</div>
-      <div class="field"><label>遅番の番（土曜）</label>${psel('r_l_sat', r.遅番.土曜)}</div>
-      <div class="field"><label>最終の番の人数</label>${num('r_l_n', r.遅番.人数)}</div>
-      <div class="field"><label>連勤の上限（日）</label>${num('r_run', r.連勤上限)}</div>
-    </div>
-    <div class="note">判定：早番・その日の最終の番に、それぞれ人数分と保育士1名以上。自動作成では上の番を使います。</div>
-
-    <div class="rule-sec">休憩</div>
-    <div class="grid2">
-      <div class="field"><label>休憩が必要な勤務（時間を超える）</label>${num('r_b_thr', r.休憩.対象時間, 0.5)}</div>
-      <div class="field"><label>休憩の長さ（分）</label>${num('r_b_len', r.休憩.長さ, 15)}</div>
-      <div class="field"><label>勤務の最初と最後の除外（分）</label>${num('r_b_ex', r.休憩.除外, 15)}</div>
-    </div>
-
-    <div class="rule-sec">園児数（時間帯ごとの必要数の計算に使います）</div>
-    ${kids}
-    <button class="btn btn-ghost btn-sm" onclick="rulesEdit(()=>S.sheet.r.児童.push({クラス:'',区分:'4歳以上',人数:0}))"><i class="ti ti-plus"></i>クラスを追加</button>
-    <div class="rule-sec">登園率（その時刻にいる園児の割合）</div>
-    <div class="note" style="margin-bottom:6px">時刻からつぎの時刻まで、この割合の園児がいるとして計算します。実際の登降園に合わせて調整してください。</div>
-    ${rates}
-    <button class="btn btn-ghost btn-sm" onclick="rulesEdit(()=>S.sheet.r.登園率.push(['',0]))"><i class="ti ti-plus"></i>時刻を追加</button>
-    <div class="field" style="margin-top:10px"><label>土曜の登園率（平日に対する割合 %）</label>${num('r_sat', r.土曜登園率)}</div>
-
-    <button class="btn btn-green btn-block" id="rulesSave" onclick="saveRulesForm()" style="margin-top:10px"><i class="ti ti-check"></i>保存</button>`;
-}
-function readRulesForm() {
-  const r = S.sheet.r;
-  const v = id => { const el = document.getElementById(id); return el ? el.value : undefined; };
-  const n = id => Number(v(id));
-  r.開所 = v('r_open') || r.開所; r.閉所 = v('r_close') || r.閉所; r.土曜閉所 = v('r_close_sat') || r.閉所;
-  ShiftRules.AGE_GROUPS.forEach((g, i) => { if (v('r_div_' + i) !== undefined) r.割る数[g] = n('r_div_' + i) || 1; });
-  r.最低人数 = n('r_min') || 2;
-  r.保育士割合 = n('r_hr') || 50;
-  r.早番 = { 番: v('r_e_sym'), 人数: n('r_e_n') || 0 };
-  r.遅番 = { 平日: v('r_l_wd'), 土曜: v('r_l_sat'), 人数: n('r_l_n') || 0 };
-  r.連勤上限 = n('r_run') || 0;
-  r.休憩 = { 対象時間: n('r_b_thr'), 長さ: n('r_b_len'), 除外: n('r_b_ex') };
-  r.児童 = r.児童.map((c, i) => ({ クラス: v('k_cls_' + i) || '', 区分: v('k_grp_' + i) || c.区分, 人数: n('k_n_' + i) || 0 }));
-  r.登園率 = r.登園率.map((x, i) => [v('rt_t_' + i) || '', n('rt_v_' + i) || 0]).filter(x => x[0] || x[1]);
-  r.登園率.sort((a, b) => (a[0] < b[0] ? -1 : 1));
-  r.土曜登園率 = n('r_sat');
-  return r;
-}
-function rulesEdit(fn) { readRulesForm(); fn(); render(); }
-async function saveRulesForm() {
-  const r = readRulesForm();
-  document.getElementById('rulesSave').disabled = true;
-  try {
-    await ShiftAPI.saveRules(S.garden, r);
-    S.boot.rules = r;
-    if (SH.data) { SH.data.rules = r; reEval(); }
-    S.sheet = null; toast('ルールを保存しました');
-  } catch (e) { handleError(e); }
-  render();
-}
-
-// ============================================================
 //  個人条件（職員ごと）
 // ============================================================
 function openCondSheet(sid) {
@@ -747,4 +648,13 @@ async function saveCondForm() {
     S.sheet = null; toast('条件を保存しました');
   } catch (e) { handleError(e); }
   render();
+}
+
+// ルールメモ（自由記述）をシフト表の上に出す
+function ruleMemoHTML() {
+  const memo = (SH.data && SH.data.rules && SH.data.rules.ルールメモ) || '';
+  if (!memo.trim()) return '';
+  return `<details class="rule-memo" ${SH.memoClosed ? '' : 'open'} ontoggle="SH.memoClosed=!this.open">
+    <summary><i class="ti ti-notes"></i>この園のルール（メモ）も確認してください</summary>
+    <div class="rule-memo-text">${esc(memo)}</div></details>`;
 }

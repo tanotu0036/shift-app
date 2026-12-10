@@ -225,10 +225,81 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .pal-btn.pal-clear{background:var(--bg2);color:var(--rd)}
 .dd-tbl td,.dd-tbl th{min-width:40px}
 .dd-tbl tr.bad-row td{background:var(--rd-l)}
-.rule-sec{font-size:13px;font-weight:700;color:var(--gr2);border-bottom:1px solid var(--gr-b);padding-bottom:4px;margin:16px 0 10px}
-.kid-row,.rate-row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
-.kid-row .input:nth-child(1){flex:2}.kid-row .input:nth-child(2){flex:2}.kid-row .input:nth-child(3){flex:1}
-.rate-row .input{flex:1}
+
+/* シフト作成ルール（パソコン向けページ） */
+.rp{padding:8px 14px 40px;max-width:1280px}
+.rp-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;background:var(--bg);padding:8px 0 10px;border-bottom:1px solid var(--br);margin-bottom:12px}
+.rp-title{font-size:16px;font-weight:700;display:flex;align-items:center;gap:6px}
+.rp-title i{color:var(--gr)}
+.rp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px;margin-bottom:12px}
+.rp-card{background:var(--bg2);border:0.5px solid var(--br);border-radius:var(--r);box-shadow:1px 1px 0 var(--br2);padding:12px 14px;margin-bottom:12px}
+.rp-grid .rp-card{margin-bottom:0}
+.rp-card h4{font-size:14px;color:var(--gr2);display:flex;align-items:center;gap:6px;margin-bottom:10px}
+.rp-form{display:grid;grid-template-columns:130px 1fr;gap:8px 10px;align-items:center;margin-bottom:8px}
+.rp-form label{font-size:12px;font-weight:700;color:var(--tx2)}
+.rp-inline{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rp-inline .input,.rp-inline select.input{width:auto}
+.rp-tbl{border-collapse:separate;border-spacing:0;width:100%;margin-bottom:8px}
+.rp-tbl th{font-size:12px;color:var(--tx2);text-align:left;padding:4px 6px;border-bottom:1px solid var(--br)}
+.rp-tbl td{padding:4px 6px;border-bottom:0.5px solid var(--br)}
+.rp-tbl tfoot td{border-bottom:none}
+.icon-btn{background:none;border:none;color:var(--tx2);font-size:18px;cursor:pointer;padding:4px}
+.icon-btn:hover{color:var(--rd)}
+.chip-sm{padding:4px 10px;font-size:12px}
+.chip-xs{padding:2px 8px;font-size:12px}
+.rp-stay{margin:10px 0 6px;max-height:none}
+.rp-stay th,.rp-stay td{min-width:42px;height:26px}
+.rp-stay tbody th{text-align:left;padding:2px 8px;background:var(--bg2);font-weight:500;position:sticky;left:0;white-space:nowrap}
+.rp-stay tr.grp th{background:var(--gr-l);color:var(--gr2);font-weight:700}
+.rp-stay tr.tot td,.rp-stay tr.tot th{border-top:1px solid var(--br2)}
+.rp-stay tr.need td{color:var(--rd)}
+.rp-details{margin-top:8px}
+.rp-details summary{cursor:pointer;font-size:13px;color:var(--tx2);font-weight:700}
+.rate-list{display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:8px}
+.rate-item{display:inline-flex;align-items:center;gap:4px}
+.rate-item .input{width:auto}
+.csv-drop{border:2px dashed var(--gr-b);border-radius:var(--r);padding:12px;background:#fff;margin-bottom:6px}
+.csv-drop input{margin-top:8px}
+.csv-box{border:1px solid var(--gr-b);border-radius:var(--r);padding:12px;background:#fff;margin-bottom:6px}
+.csv-cols{display:grid;grid-template-columns:340px 1fr;gap:16px;margin-top:10px;align-items:start}
+.req{color:var(--rd)}
+.cr-row{display:grid;grid-template-columns:110px 1fr 230px;gap:10px;align-items:center;padding:8px 0;border-bottom:0.5px solid var(--br)}
+.cr-row.off{opacity:.5}
+.cr-kind{font-weight:700;font-size:12px;color:var(--gr2)}
+.cr-body{line-height:2.2;font-size:13px}
+.cr-body .input{display:inline-block;width:auto;vertical-align:middle}
+.cr-body .rp-n{width:64px}
+.cr-body .rp-t{width:110px}
+.rp-wd,.rp-people{display:inline-flex;flex-wrap:wrap;gap:3px;vertical-align:middle}
+.cr-side{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.cr-side .input{width:auto}
+.cr-chk{display:inline-flex;align-items:center;gap:3px;font-size:12px;white-space:nowrap}
+.cr-add{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.rp-memo{min-height:140px}
+.rule-memo{margin:0 12px 8px;background:var(--gd-l);border:1px solid #E5D3A8;border-radius:var(--r);padding:8px 12px}
+.rule-memo summary{cursor:pointer;font-weight:700;font-size:13px;color:#7A5E20;display:flex;align-items:center;gap:6px}
+.rule-memo-text{white-space:pre-wrap;font-size:13px;line-height:1.7;margin-top:6px}
+
+@media (max-width:699px){.rp-grid,.csv-cols{grid-template-columns:1fr}.rp-form{grid-template-columns:1fr}.cr-row{grid-template-columns:1fr}.cr-side{justify-content:flex-start}}
+
+/* パソコン（900px以上）：左にメニュー、広い画面 */
+@media (min-width:900px){
+  #app.in,#app.in.wide{max-width:none;display:grid;grid-template-columns:176px 1fr;grid-template-rows:var(--hdr-h) 1fr;border:none}
+  #app.in .hdr{grid-column:1/3}
+  #app.in .bottom-nav{grid-column:1;grid-row:2;flex-direction:column;justify-content:flex-start;height:auto;border-top:none;border-right:0.5px solid var(--br);padding:10px 8px;gap:2px}
+  #app.in .nav-btn{flex:none;flex-direction:row;justify-content:flex-start;gap:10px;font-size:14px;padding:10px 12px;border-radius:var(--r)}
+  #app.in .nav-btn i{font-size:19px}
+  #app.in .nav-btn:hover{background:var(--bg3)}
+  #app.in .nav-btn.active{background:var(--rd-l)}
+  #app.in .main{grid-column:2;grid-row:2;min-width:0}
+  .page-narrow{max-width:900px}
+  .palette{left:176px;bottom:0}
+  .toast{bottom:30px}
+  .input,select.input,textarea.input{font-size:14px;padding:7px 9px}
+  .sheet{max-width:620px}
+  .sheet.sheet-wide{max-width:960px}
+  .sh-tbl th,.sh-tbl td{min-width:32px}
+}
 
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--tx);color:#fff;padding:10px 16px;border-radius:20px;font-size:13px;z-index:200;max-width:90%;text-align:center}
 
@@ -244,10 +315,11 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=6"></script>
-<script src="mock.js?v=6"></script>
-<script src="api.js?v=6"></script>
-<script src="app.js?v=6"></script>
-<script src="shift.js?v=6"></script>
+<script src="rules.js?v=7"></script>
+<script src="mock.js?v=7"></script>
+<script src="api.js?v=7"></script>
+<script src="app.js?v=7"></script>
+<script src="shift.js?v=7"></script>
+<script src="rulespage.js?v=7"></script>
 </body>
 </html>

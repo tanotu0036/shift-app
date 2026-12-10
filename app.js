@@ -94,6 +94,7 @@ async function loadBoot() {
     if (S.nav === 'request') await loadRequests();
     else if (S.nav === 'overview') await loadOverview();
     else if (S.nav === 'shift') await loadShift();
+    else if (S.nav === 'rules') loadRulesPage();
     else render();
   } catch (e) {
     S.loading = false;
@@ -175,10 +176,15 @@ function go(nav) {
     if (!confirm('保存していないシフトの変更があります。移動すると変更は消えます。よろしいですか？')) return;
     SH.dirty = false;
   }
+  if (S.nav === 'rules' && RP.dirty && nav !== 'rules') {
+    if (!confirm('保存していないルールの変更があります。移動すると変更は消えます。よろしいですか？')) return;
+    RP.dirty = false;
+  }
   S.nav = nav;
   if (nav === 'request') loadRequests();
   else if (nav === 'overview') loadOverview();
   else if (nav === 'shift') loadShift();
+  else if (nav === 'rules') loadRulesPage();
   else render();
 }
 
@@ -194,7 +200,7 @@ async function switchGarden(g) {
 // ============================================================
 function render() {
   const app = $('#app');
-  if (!S.token) { app.innerHTML = loginHTML(); return; }
+  if (!S.token) { app.classList.remove('in'); app.innerHTML = loginHTML(); return; }
   if (!S.boot) { app.innerHTML = hdrHTML('読み込み中') + `<div class="main"><div class="loading"><i class="ti ti-loader-2"></i>読み込み中…</div></div>`; return; }
 
   let body = '';
@@ -204,9 +210,11 @@ function render() {
     case 'staff':    body = staffHTML(); break;
     case 'settings': body = settingsHTML(); break;
     case 'shift':    body = shiftHTML(); break;
+    case 'rules':    body = rulesPageHTML(); break;
   }
-  const titles = { request: 'シフト希望', overview: '希望一覧', staff: '職員', settings: '設定', shift: 'シフト表' };
-  app.classList.toggle('wide', S.nav === 'shift');
+  const titles = { request: 'シフト希望', overview: '希望一覧', staff: '職員', settings: '設定', shift: 'シフト表', rules: 'シフト作成ルール' };
+  app.classList.toggle('wide', S.nav === 'shift' || S.nav === 'rules');
+  app.classList.add('in');
   // 描き直してもスクロール位置が戻らないように保存しておく
   const prev = $('#main');
   const keep = prev && prev.dataset.nav === S.nav ? prev.scrollTop : 0;
@@ -229,7 +237,7 @@ function hdrHTML(title) {
 
 function navHTML() {
   const items = [['request', 'ti-calendar-heart', '希望提出']];
-  if (isCreator()) items.push(['overview', 'ti-table', '希望一覧'], ['shift', 'ti-calendar-stats', 'シフト表'], ['staff', 'ti-users', '職員']);
+  if (isCreator()) items.push(['overview', 'ti-table', '希望一覧'], ['shift', 'ti-calendar-stats', 'シフト表'], ['staff', 'ti-users', '職員'], ['rules', 'ti-adjustments', 'ルール']);
   items.push(['settings', 'ti-settings', '設定']);
   return `<div class="bottom-nav">${items.map(([k, ic, l]) =>
     `<button class="nav-btn ${S.nav === k ? 'active' : ''}" onclick="go('${k}')"><i class="ti ${ic}"></i>${l}</button>`).join('')}</div>`;
@@ -739,7 +747,7 @@ function settingsHTML() {
       <div class="note" style="padding:0 14px 4px">状態を「希望受付中」にすると、職員が希望を提出できるようになります。締切を過ぎるか「作成中」「確定」にすると、職員は変更できなくなります（作成者は代理入力で変更できます）。「確定」にすると、職員が自分のシフトを見られるようになります。</div>
 
       <div class="section"><div class="section-title"><i class="ti ti-adjustments"></i>シフト作成ルール（${esc(S.garden)}）</div></div>
-      <div class="card"><div class="row tap" onclick="openRulesSheet()"><div class="row-main"><div class="row-title">開所時間・配置基準・早番遅番・休憩・園児数</div>
+      <div class="card"><div class="row tap" onclick="go('rules')"><div class="row-main"><div class="row-title">開所時間・配置基準・早番遅番・休憩・園児数・細かいルール</div>
         <div class="row-sub">${S.boot.rules ? '設定済み' : '初期値（たの津の勤務表をもとにした値）'}</div></div><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div></div>
       <div class="note" style="padding:0 14px 4px">職員ごとの条件（入れる番・固定休・労働時間など）は、職員タブで各職員の「個人条件」から設定します。</div>`;
 
@@ -869,10 +877,10 @@ function sheetHTML() {
     case 'pattern': inner = patternSheetHTML(); break;
     case 'gen':     inner = genSheetHTML(); break;
     case 'daydetail': inner = dayDetailHTML(); break;
-    case 'rules':   inner = rulesSheetHTML(); break;
     case 'cond':    inner = condSheetHTML(); break;
   }
-  return `<div class="overlay" onclick="if(event.target===this)closeSheet()"><div class="sheet">${inner}</div></div>`;
+  const wide = ['daydetail', 'cond', 'staff', 'gen'].includes(S.sheet.type) ? ' sheet-wide' : '';
+  return `<div class="overlay" onclick="if(event.target===this)closeSheet()"><div class="sheet${wide}">${inner}</div></div>`;
 }
 function closeSheet() { S.sheet = null; render(); }
 
