@@ -620,7 +620,7 @@ function downloadCSV() {
 //  職員（作成者）
 // ============================================================
 // ---------- クラスの色（園のルールJSONの「クラス色」に保存。全端末で共通） ----------
-const CLASS_COLOR_DEFAULT = { '0歳児': '#F6C9D0', '1歳児': '#F9D9B5', '2歳児': '#F5EBA8', '3歳児': '#CDE8C4', '4歳児': '#BFDDF0', '5歳児': '#D9CCEF', '3・4歳児': '#C9E6DF', '4・5歳児': '#C8D3F0', '3・4・5歳児': '#E3D7C3', 'フリー': '#E2E2E2' };
+const CLASS_COLOR_DEFAULT = { '0歳児': '#F6C9D0', '1歳児': '#F9D9B5', '2歳児': '#F5EBA8', '3歳児': '#CDE8C4', '4歳児': '#BFDDF0', '5歳児': '#D9CCEF', '3・4歳児': '#C9E6DF', '4・5歳児': '#C8D3F0', '3・4・5歳児': '#E3D7C3', 'フリー': '#E2E2E2', '給食室': '#F3DDC8', '事務室': '#D9E3E8' };
 function classColors(rules) { return Object.assign({}, CLASS_COLOR_DEFAULT, ((rules || S.boot.rules || {}).クラス色) || {}); }
 function classColor(cls, rules) { if (!cls) return ''; const cc = classColors(rules); return cc[cls] || cc[guessClass(cls)] || ''; }
 function classDot(cls) { const c = classColor(cls); return c ? `<span class="cls-dot" style="background:${esc(c)}"></span>` : ''; }
@@ -838,12 +838,14 @@ function guessJob(s) {
   return '保育士';
 }
 // 担当クラス（決まった選択肢。空＝なし・フリー）
-const CLASSES = ['0歳児', '1歳児', '2歳児', '3歳児', '4歳児', '5歳児', '3・4歳児', '4・5歳児', '3・4・5歳児', 'フリー'];
+const CLASSES = ['0歳児', '1歳児', '2歳児', '3歳児', '4歳児', '5歳児', '3・4歳児', '4・5歳児', '3・4・5歳児', 'フリー', '給食室', '事務室'];
 function guessClass(s) {
   s = String(s || '').replace(/\s+/g, '').replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0)).replace(/[･,、・]/g, '・');
   if (CLASSES.includes(s)) return s;
   const m = s.match(/^([0-5](?:・[0-5])*)歳(児)?$/);
   if (m && CLASSES.includes(m[1] + '歳児')) return m[1] + '歳児';
+  if (/給食|調理|厨房/.test(s)) return '給食室';
+  if (/事務/.test(s)) return '事務室';
   return '';
 }
 function classSelect(attrs, cur) {
