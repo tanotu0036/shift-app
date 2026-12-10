@@ -643,12 +643,41 @@ async function resetClassColors() {
 }
 function classColorsHTML() {
   const used = [...new Set((S.boot.staff || []).map(s => s.担当クラス).filter(Boolean))];
-  const list = CLASSES.concat(used.filter(c => !CLASSES.includes(c)));
+  const list = CLASSES.concat(used.filter(c => !CLASSES.includes(c) && !guessClass(c)));
   const cc = classColors();
   return `<div class="card" style="padding:12px 14px">
     <div class="rp-inline" style="margin-bottom:8px"><b><i class="ti ti-palette"></i> クラスの色</b><span class="muted" style="font-size:12px">色の四角を押して選ぶと、すぐ保存されます（シフト表と職員一覧の色）</span>
       <span class="sh-spacer"></span><button class="btn btn-ghost btn-sm" onclick="resetClassColors()">最初の色に戻す</button></div>
     <div class="cls-colors">${list.map(c => `<label class="cls-color"><input type="color" value="${esc(cc[c] || '#ffffff')}" onchange="saveClassColor(${esc(JSON.stringify(c))}, this.value)"><span>${esc(c)}</span></label>`).join('')}</div></div>`;
+}
+
+// ---------- クラスの境界線（シフト表で、この人の行の下に太い線を引くか） ----------
+// ルールJSON「境界線」{ 職員id: true（引く）| false（引かない）}。ないときは、次の人とクラスがちがえば引く
+function clsKeyOf(st) { const c = (st && st.担当クラス) || ''; return guessClass(c) || c; }
+function boundaryAuto(list, i) { return i < list.length - 1 && clsKeyOf(list[i]) !== clsKeyOf(list[i + 1]); }
+function boundaryAfter(list, i, rules) {
+  if (i >= list.length - 1) return false;
+  const ov = ((rules || S.boot.rules || {}).境界線 || {})[list[i].id];
+  return typeof ov === 'boolean' ? ov : boundaryAuto(list, i);
+}
+async function toggleBoundary(i) {
+  const by = Object.fromEntries((S.boot.staff || []).map(s => [s.id, s]));
+  const list = S.staffOrder.map(id => by[id]).filter(Boolean);
+  const st = list[i]; if (!st) return;
+  const old = (S.boot.rules || {}).境界線 || {}, map = Object.assign({}, old);
+  const next = !boundaryAfter(list, i);
+  if (next === boundaryAuto(list, i)) delete map[st.id]; else map[st.id] = next;
+  const put = m => {
+    S.boot.rules = Object.assign({}, S.boot.rules || {}, { 境界線: m });
+    if (typeof RP !== 'undefined' && RP.r) RP.r.境界線 = m;
+    if (typeof SH !== 'undefined' && SH.data) SH.data.rules = Object.assign({}, SH.data.rules || {}, { 境界線: m });
+  };
+  put(map); render();
+  try {
+    const r = ShiftRules.mergeRules(S.boot.rules); r.境界線 = map;
+    await ShiftAPI.saveRules(S.garden, r);
+    toast(next ? '境界線を引きました' : '境界線をなくしました');
+  } catch (e) { put(old); render(); handleError(e); }
 }
 
 // ---------- 並べ替え：S.staffOrder が配列（職員idの順）のときは並べ替えモード ----------
@@ -688,19 +717,22 @@ async function staffOrderSave() {
 function staffOrderHTML() {
   const by = Object.fromEntries((S.boot.staff || []).map(s => [s.id, s]));
   const a = S.staffOrder.filter(id => by[id]);
+  const list = a.map(id => by[id]);
   const rows = a.map((id, i) => { const s = by[id]; const c = classColor(s.担当クラス);
+    const bnd = i < a.length - 1 ? (() => { const on = boundaryAfter(list, i); const auto = boundaryAuto(list, i);
+      return `<div class="bnd ${on ? 'on' : ''}" onclick="toggleBoundary(${i})" title="押すと、シフト表のこの位置の境界線を引く／引かないを切り替えます"><span class="bnd-line"></span><span class="bnd-lbl">${on ? '境界線あり' : '境界線なし'}${on !== auto ? '（手動）' : ''}</span></div>`; })() : '';
     return `<div class="row order-row" draggable="true" ondragstart="staffDragId='${esc(id)}';this.classList.add('dragging')" ondragend="this.classList.remove('dragging')" ondragover="event.preventDefault()" ondrop="event.preventDefault();staffDrop('${esc(id)}')" style="${c ? `border-left:6px solid ${esc(c)}` : ''}">
       <i class="ti ti-grip-vertical" style="color:var(--tx3);cursor:grab"></i><span class="muted" style="width:22px;text-align:right">${i + 1}</span>
       <div class="row-main"><div class="row-title">${esc(s.職員名)}</div><div class="row-sub">${esc([s.担当クラス || '（クラスなし）', s.職種名].filter(Boolean).join('・'))}</div></div>
       <button class="icon-btn" title="上へ" onclick="staffOrderMove(${i},-1)" ${i ? '' : 'disabled'}><i class="ti ti-arrow-up"></i></button>
-      <button class="icon-btn" title="下へ" onclick="staffOrderMove(${i},1)" ${i < a.length - 1 ? '' : 'disabled'}><i class="ti ti-arrow-down"></i></button></div>`; }).join('');
+      <button class="icon-btn" title="下へ" onclick="staffOrderMove(${i},1)" ${i < a.length - 1 ? '' : 'disabled'}><i class="ti ti-arrow-down"></i></button></div>${bnd}`; }).join('');
   return `<div class="page-narrow">
     <div class="section" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
       <div class="section-title" style="margin:0"><i class="ti ti-arrows-sort"></i>並べ替え（${a.length}人）</div>
       <div class="btn-row"><button class="btn btn-ghost btn-sm" onclick="staffOrderByClass()"><i class="ti ti-sort-ascending"></i>クラス順に並べる</button>
         <button class="btn btn-ghost btn-sm" onclick="S.staffOrder=null;render()">やめる</button>
         <button class="btn btn-primary btn-sm" id="orderSave" onclick="staffOrderSave()"><i class="ti ti-check"></i>保存</button></div></div>
-    <div class="note" style="padding:0 14px 6px">「クラス順に並べる」で 0歳児→1歳児→…→フリー の順になります（同じクラスの中は今の順のまま）。細かい順番は、行をつかんで動かすか ↑↓ で直して、「保存」を押してください。シフト表の行もこの順になります。</div>
+    <div class="note" style="padding:0 14px 6px">「クラス順に並べる」で 0歳児→1歳児→…→フリー の順になります（同じクラスの中は今の順のまま）。細かい順番は、行をつかんで動かすか ↑↓ で直して、「保存」を押してください。シフト表の行もこの順になります。<br>行と行のあいだの「境界線あり／なし」を押すと、シフト表のその位置に太い線を引くかを切り替えられます（すぐ保存）。最初はクラスが変わる所に引きます。合同で過ごすクラスの間は「なし」にしてください。</div>
     ${classColorsHTML()}
     <div class="card" style="margin-top:10px">${rows}</div>
   </div>`;

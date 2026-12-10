@@ -195,6 +195,12 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .sh-tbl tr.cc-row td.cell{background-image:linear-gradient(color-mix(in srgb,var(--cc) 80%,transparent),color-mix(in srgb,var(--cc) 80%,transparent))}
 .order-row{cursor:grab;gap:8px}
 .order-row.dragging{opacity:.4}
+.bnd{position:relative;height:16px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.bnd .bnd-line{position:absolute;left:12px;right:12px;top:50%;border-top:1px dashed var(--br2)}
+.bnd.on .bnd-line{border-top:3px solid #5E5A52;margin-top:-1px}
+.bnd .bnd-lbl{position:relative;background:var(--bg2);padding:0 8px;font-size:10px;color:var(--tx3);border-radius:8px}
+.bnd.on .bnd-lbl{color:var(--tx);font-weight:700}
+.bnd:hover .bnd-lbl{color:var(--gr)}
 .sh-tbl td.cell{cursor:pointer;position:relative;font-weight:700}
 .sh-tbl td.cell:hover{outline:1px solid var(--gr-b);outline-offset:-1px}
 .sh-tbl td.k-work{color:var(--tx)}
@@ -208,14 +214,6 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .sh-tbl td.sel{box-shadow:inset 0 0 0 3px var(--bl)!important;background:#fff}
 .sh-tbl .ghost{color:var(--tx3);font-weight:400;opacity:.7}
 .req-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--rd);vertical-align:middle}
-.sh-tbl td.cell .bd{position:absolute;top:-1px;left:-1px;right:-1px;bottom:-1px;pointer-events:none;z-index:1}
-.pal-bd{display:inline-flex;align-items:center;gap:2px}
-.pal-bd.on{background:var(--gr);color:#fff;border-color:var(--gr)}
-.bd-sw{width:26px;min-width:26px;padding:0;background:var(--sw)!important;border:2px solid #fff;box-shadow:0 0 0 1px var(--br2)}
-.bd-sw.on{box-shadow:0 0 0 2px var(--tx)}
-.bd-pick input{width:30px;height:28px;padding:0;border:1px solid var(--br2);border-radius:6px;background:none;cursor:pointer}
-.sh-tbl td.name-cell{cursor:pointer}
-.sh-tbl td.name-cell .bd{position:absolute;top:-1px;left:-1px;right:-1px;bottom:-1px;pointer-events:none;z-index:1}
 .sh-tbl td.cell .req-dot{position:absolute;top:2px;right:2px;width:5px;height:5px}
 .sh-tbl .sum{background:var(--bg2);font-weight:400;color:var(--tx2)}
 .sh-tbl .sum-h{background:var(--gr-l)!important;font-size:11px}
@@ -388,11 +386,11 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=41"></script>
-<script src="mock.js?v=41"></script>
-<script src="api.js?v=41"></script>
-<script src="app.js?v=41"></script>
-<script src="shift.js?v=41"></script>
-<script src="rulespage.js?v=41"></script>
+<script src="rules.js?v=42"></script>
+<script src="mock.js?v=42"></script>
+<script src="api.js?v=42"></script>
+<script src="app.js?v=42"></script>
+<script src="shift.js?v=42"></script>
+<script src="rulespage.js?v=42"></script>
 </body>
 </html>
