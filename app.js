@@ -713,7 +713,7 @@ function guessJob(s) {
   return '保育士';
 }
 // 担当クラス（決まった選択肢。空＝なし・フリー）
-const CLASSES = ['0歳児', '1歳児', '2歳児', '3歳児', '4歳児', '5歳児', '3・4歳児', '4・5歳児', '3・4・5歳児'];
+const CLASSES = ['0歳児', '1歳児', '2歳児', '3歳児', '4歳児', '5歳児', '3・4歳児', '4・5歳児', '3・4・5歳児', 'フリー'];
 function guessClass(s) {
   s = String(s || '').replace(/\s+/g, '').replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0)).replace(/[･,、・]/g, '・');
   if (CLASSES.includes(s)) return s;
