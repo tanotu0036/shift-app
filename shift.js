@@ -113,7 +113,7 @@ function shiftHTML() {
     ${shiftTableHTML()}
     ${commentsHTML()}
     <div style="height:${SH.sel ? 220 : 20}px"></div>
-    ${SH.sel ? paletteHTML() : ''}`;
+    ${SH.sel ? paletteHTML() : SH.evDay ? eventPaletteHTML() : ''}`;
 }
 
 function shiftTableHTML() {
@@ -190,7 +190,7 @@ function shiftTableHTML() {
     return `<span class="bad" style="cursor:pointer" onclick="openDayDetail('${day.ds}')">${short}</span>`;
   }, 'foot-judge');
 
-  return `<div class="tbl-wrap sh-wrap"><table class="tbl sh-tbl ${satColorOn() ? '' : 'no-sat'}"><thead>${head}</thead><tbody>${rows}${foot.join('')}</tbody></table></div>`;
+  return `<div class="tbl-wrap sh-wrap"><table class="tbl sh-tbl ${satColorOn() ? '' : 'no-sat'}"><thead>${head}</thead><tbody>${eventRowHTML(days, dcls, sumHeads.length)}${rows}${foot.join('')}</tbody></table></div>`;
 }
 
 function round1(x) { return Math.round(x * 10) / 10; }
@@ -244,7 +244,7 @@ function selRange() {
 function isMulti() { return SH.selEnd && (SH.selEnd.sid !== SH.sel.sid || SH.selEnd.ds !== SH.sel.ds); }
 
 function selCell(sid, ds, ev) {
-  SH.buf = null;
+  SH.buf = null; SH.evDay = null;
   if (ev && ev.shiftKey && SH.sel) SH.selEnd = { sid, ds };
   else { SH.sel = { sid, ds }; SH.selEnd = null; }
   render();
@@ -252,7 +252,7 @@ function selCell(sid, ds, ev) {
 // ドラッグで範囲選択（PC）
 function cellDown(sid, ds, ev) {
   if (ev.button !== 0 || ev.shiftKey) return;
-  SH.drag = true; SH.buf = null;
+  SH.drag = true; SH.buf = null; SH.evDay = null;
   SH.sel = { sid, ds }; SH.selEnd = null;
   paintSel();
 }
@@ -377,7 +377,7 @@ function paletteHTML() {
       <button class="sheet-x" onclick="moveSel(0,1)" title="次の日"><i class="ti ti-chevron-right"></i></button>
       <button class="sheet-x" onclick="SH.sel=null;SH.selEnd=null;render()"><i class="ti ti-x"></i></button></div>
     ${!isMulti() && ((d.conds || {})[sel.sid] || {}).メモ ? `<div class="pal-memo"><i class="ti ti-notes"></i>${esc(d.conds[sel.sid].メモ)}</div>` : ''}
-    <div class="pal-row"><span class="pal-lbl">勤務</span><div class="pal-btns">${work}</div></div>
+    <div class="pal-row"><span class="pal-lbl">勤務</span><div class="pal-btns">${work}<span class="pal-sep"></span>${eventQuickBtns()}</div></div>
     <div class="pal-row"><span class="pal-lbl">休み</span><div class="pal-btns">${off}
       <button class="pal-btn pal-half" onclick="halfCell(true)" title="前半だけ勤務して後半は半休">${esc(ex)}半</button>
       <button class="pal-btn pal-half" onclick="halfCell(false)" title="前半は半休で後半だけ勤務">半${esc(ex)}</button></div></div>
@@ -739,3 +739,86 @@ function ruleMemoHTML() {
 // 土曜日の列の色：付ける／付けない（端末ごとに保存。日付の見出しの色は残す）
 function satColorOn() { return localStorage.getItem('shift_sat_color') !== '0'; }
 function setSatColor(on) { localStorage.setItem('shift_sat_color', on ? '1' : '0'); render(); }
+
+// ---------- 行事（日付の下の行。サンプルの勤務表の「行事」の行と同じく縦書き） ----------
+// ルールJSON「行事」{ 'YYYY-MM-DD': '管理者会議\n避難訓練' }（改行で複数）、「行事ボタン」[よく使う行事名]
+const EVENT_BTN_DEFAULT = ['管理者会議', '全体会議', '避難訓練', '救命講習'];
+function curRules() { return (SH.data && SH.data.rules) || S.boot.rules || {}; }
+function eventMap() { return curRules().行事 || {}; }
+function eventButtons() { const b = curRules().行事ボタン; return Array.isArray(b) ? b : EVENT_BTN_DEFAULT; }
+function eventLines(v) { return String(v || '').split('\n').map(x => x.trim()).filter(Boolean); }
+async function saveRulesPatch(patch, msg) {
+  const old = {}; Object.keys(patch).forEach(k => old[k] = curRules()[k]);
+  const put = p => {
+    if (SH.data) SH.data.rules = Object.assign({}, SH.data.rules || {}, p);
+    S.boot.rules = Object.assign({}, S.boot.rules || {}, p);
+    if (typeof RP !== 'undefined' && RP.r) Object.assign(RP.r, p);
+  };
+  put(patch); render();
+  try {
+    const r = Object.assign(ShiftRules.mergeRules(S.boot.rules), patch);
+    await ShiftAPI.saveRules(S.garden, r);
+    if (msg) toast(msg);
+  } catch (e) { put(old); render(); handleError(e); }
+}
+function eventRowHTML(days, dcls, nSum) {
+  const m = eventMap();
+  return `<tr class="ev-row"><td class="sticky ev-head">行事</td>${days.map(day => `<td class="ev-cell ${dcls(day)} ${SH.evDay === day.ds ? 'ev-sel' : ''}" onclick="openEventCell('${day.ds}')" title="押して行事を入力">${m[day.ds] ? `<div class="ev-txt">${esc(m[day.ds])}</div>` : ''}</td>`).join('')}<td colspan="${nSum}" class="sum-first"></td></tr>`;
+}
+function openEventCell(ds) { SH.sel = null; SH.selEnd = null; SH.evDay = ds; render(); setTimeout(() => { const t = document.getElementById('evText'); if (t) t.focus(); }, 0); }
+// 行事を入れる日：行事の行を選んでいればその日、マスを選んでいれば選んだ範囲の日
+function eventDays() { return SH.evDay ? [SH.evDay] : [...new Set(selRange().map(x => x.ds))]; }
+function eventQuickBtns() {
+  const days = eventDays(), m = eventMap();
+  return eventButtons().map((n, i) => { const on = days.length && days.every(ds => eventLines(m[ds]).includes(n));
+    return `<button class="pal-btn pal-ev ${on ? 'on' : ''}" onclick="toggleEvent(${i})" title="${esc(n)}を行事に入れる／外す">${esc(n)}</button>`; }).join('')
+    + `<button class="pal-btn pal-ev" onclick="addEventButton()" title="行事のボタンを追加"><i class="ti ti-plus"></i></button>`;
+}
+async function toggleEvent(i) {
+  const name = eventButtons()[i], days = eventDays(); if (!name || !days.length) return;
+  const map = Object.assign({}, eventMap());
+  const all = days.every(ds => eventLines(map[ds]).includes(name));
+  days.forEach(ds => {
+    let l = eventLines(map[ds]);
+    l = all ? l.filter(x => x !== name) : (l.includes(name) ? l : l.concat(name));
+    if (l.length) map[ds] = l.join('\n'); else delete map[ds];
+  });
+  await saveRulesPatch({ 行事: map }, all ? `「${name}」を外しました` : `「${name}」を入れました`);
+}
+async function addEventButton() {
+  const v = (prompt('ボタンにする行事名を入力してください（例：誕生日会）') || '').trim(); if (!v) return;
+  const l = eventButtons().slice(); if (l.includes(v)) { toast('もうあります'); return; }
+  l.push(v); await saveRulesPatch({ 行事ボタン: l }, `「${v}」のボタンを追加しました`);
+}
+async function removeEventButton(i) {
+  const l = eventButtons().slice(); if (!confirm(`「${l[i]}」のボタンを消しますか？（入れた行事は消えません）`)) return;
+  l.splice(i, 1); await saveRulesPatch({ 行事ボタン: l }, 'ボタンを消しました');
+}
+async function saveEventText(clear) {
+  const ds = SH.evDay; if (!ds) return;
+  const t = document.getElementById('evText');
+  const v = clear ? '' : eventLines(t ? t.value.replace(/\r/g, '') : '').join('\n');
+  const map = Object.assign({}, eventMap());
+  if (v) map[ds] = v; else delete map[ds];
+  await saveRulesPatch({ 行事: map }, clear ? '行事を消しました' : '行事を保存しました');
+}
+function eventPaletteHTML() {
+  const ds = SH.evDay, wd = WD_S[new Date(ds).getDay()], v = eventMap()[ds] || '';
+  return `<div class="palette">
+    <div class="pal-head"><b>行事</b> ${Number(ds.slice(8))}日（${wd}）<span class="sh-spacer"></span>
+      <button class="sheet-x" onclick="moveEventDay(-1)" title="前の日"><i class="ti ti-chevron-left"></i></button>
+      <button class="sheet-x" onclick="moveEventDay(1)" title="次の日"><i class="ti ti-chevron-right"></i></button>
+      <button class="sheet-x" onclick="SH.evDay=null;render()"><i class="ti ti-x"></i></button></div>
+    <div class="pal-row"><span class="pal-lbl">ボタン</span><div class="pal-btns">${eventButtons().map((n, i) => `<span class="ev-btn-wrap">${eventQuickBtns().split('</button>')[i]}</button><button class="ev-btn-x" onclick="removeEventButton(${i})" title="このボタンを消す"><i class="ti ti-x"></i></button></span>`).join('')}
+      <button class="pal-btn pal-ev" onclick="addEventButton()" title="行事のボタンを追加"><i class="ti ti-plus"></i>ボタンを追加</button></div></div>
+    <div class="pal-row"><span class="pal-lbl">手入力</span><div class="pal-btns">
+      <textarea class="input ev-text" id="evText" rows="3" placeholder="行事名（改行すると、ちがう行事として分けて書けます）" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();saveEventText()}">${esc(v)}</textarea>
+      <button class="btn btn-primary btn-sm" onclick="saveEventText()"><i class="ti ti-check"></i>保存</button>
+      <button class="btn btn-ghost btn-sm" onclick="saveEventText(true)" ${v ? '' : 'disabled'}><i class="ti ti-eraser"></i>消す</button></div></div>
+    <div class="note" style="margin:2px 0 0 52px">Enterで改行、Ctrl＋Enterか「保存」で保存。ボタンは押すと入れる／もう一度押すと外す（すぐ保存）。勤務のマスを選んでいるときも、「10」の右のボタンでその日の行事を入れられます。</div>
+  </div>`;
+}
+function moveEventDay(d) {
+  const days = SH.ev.days, i = days.findIndex(x => x.ds === SH.evDay), j = i + d;
+  if (j >= 0 && j < days.length) openEventCell(days[j].ds);
+}

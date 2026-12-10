@@ -181,6 +181,18 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .sh-tbl tr.cc-row td.cell.closed{background-image:none}
 .sh-tbl .sat{background:var(--bl-l)}
 .sh-tbl.no-sat tr:not(.foot) td.sat{background-color:transparent}
+/* 行事の行（縦書き・上ぞろえ。サンプルの勤務表と同じ） */
+.sh-tbl tr.ev-row td{height:96px;vertical-align:top;padding:4px 0;cursor:pointer}
+.sh-tbl tr.ev-row td.ev-head{vertical-align:middle;font-weight:700;padding:4px 6px;cursor:default}
+.sh-tbl .ev-txt{writing-mode:vertical-rl;text-orientation:upright;white-space:pre;font-size:11px;line-height:1.15;letter-spacing:1px;margin:0 auto;font-weight:500}
+.sh-tbl tr.ev-row td:hover{outline:1px solid var(--gr-b);outline-offset:-1px}
+.sh-tbl tr.ev-row td.ev-sel{box-shadow:inset 0 0 0 3px var(--bl)}
+.pal-sep{width:1px;align-self:stretch;background:var(--br2);margin:0 4px}
+.pal-ev{font-weight:500;font-size:12px;background:#FFF8EC}
+.pal-ev.on{background:var(--gd);color:#fff;border-color:var(--gd)}
+.ev-btn-wrap{display:inline-flex;align-items:center}
+.ev-btn-x{border:none;background:none;color:var(--tx3);cursor:pointer;padding:2px}
+.ev-text{flex:1;min-width:240px;max-width:420px;resize:vertical;font-size:13px}
 .sh-tbl tr.cls-end td{border-bottom:2px solid #5E5A52}
 .sat-toggle{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--tx2);cursor:pointer;margin-right:4px}
 .sat-toggle input{width:16px;height:16px}
@@ -386,11 +398,11 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=44"></script>
-<script src="mock.js?v=44"></script>
-<script src="api.js?v=44"></script>
-<script src="app.js?v=44"></script>
-<script src="shift.js?v=44"></script>
-<script src="rulespage.js?v=44"></script>
+<script src="rules.js?v=45"></script>
+<script src="mock.js?v=45"></script>
+<script src="api.js?v=45"></script>
+<script src="app.js?v=45"></script>
+<script src="shift.js?v=45"></script>
+<script src="rulespage.js?v=45"></script>
 </body>
 </html>
