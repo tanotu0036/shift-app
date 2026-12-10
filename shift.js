@@ -648,7 +648,7 @@ function condRunKey(c) {
 function condRunOptions(c) {
   const g = Number(((typeof RP !== 'undefined' && RP.r) || S.boot.rules || {}).連勤上限) || 5;
   const key = condRunKey(c || {});
-  const opts = [['', `全体のルールどおり（${g}連勤まで）`]];
+  const opts = [['', `ふつう（${g}連勤まで）`]];
   if (g < 6) opts.push(['h6', '6連勤もOK']);
   opts.push(['s4', '連勤はできるだけ短く（4連勤以上はなるべく作らない）']);
   if (key === 's5') opts.push(['s5', '5連勤以上はなるべく作らない（以前の設定）']);
