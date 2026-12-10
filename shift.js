@@ -97,6 +97,7 @@ function shiftHTML() {
       <span class="dot-e">●</span>${nErr} <span class="dot-w">●</span>${nWarn} <i class="ti ti-chevron-${SH.showIssues ? 'up' : 'down'}"></i></button>
     <select class="input sh-state" onchange="changeMonthState(this.value)">${S.boot.constants.MONTH_STATES.map(s => `<option ${s === m.状態 ? 'selected' : ''}>${s}</option>`).join('')}</select>
     <span class="sh-spacer"></span>
+    <span class="move-dir" title="記号を入れたあと、どちらのマスへ進むか（この端末に保存）">入力後<button class="${moveDir() === 'right' ? 'on' : ''}" onclick="setMoveDir('right')">→ 右</button><button class="${moveDir() === 'down' ? 'on' : ''}" onclick="setMoveDir('down')">↓ 下</button></span>
     <label class="sat-toggle" title="土曜日の列に色を付けるか（この端末に保存）"><input type="checkbox" ${satColorOn() ? 'checked' : ''} onchange="setSatColor(this.checked)">土曜の列に色</label>
     <button class="btn btn-ghost btn-sm" onclick="openRulesSheet()"><i class="ti ti-adjustments"></i>ルール</button>
     <button class="btn btn-ghost btn-sm" onclick="copyShiftForExcel()"><i class="ti ti-clipboard-copy"></i>Excel用コピー</button>
@@ -296,7 +297,7 @@ function applySel(fn, advance) {
   pushUndo();
   cells.forEach(x => putCell(x.sid, x.ds, fn((SH.cells[x.sid] || {})[x.ds], x)));
   reEval();
-  if (advance && !isMulti()) moveSel(0, 1); else render();
+  if (advance && !isMulti()) advanceSel(); else render();
 }
 function setSym(sym, advance = true) {
   sym = normSym(sym);
@@ -443,7 +444,7 @@ function keyType(k) {
     putCell(target.sid, target.ds, { 記号: t, 調整: '' });
     reEval();
     SH.buf = { text: t, sid: target.sid, ds: target.ds, at: now };
-    moveSel(0, 1);
+    advanceSel();
   } else {
     SH.buf = { text: t, sid: target.sid, ds: target.ds, at: now };
   }
@@ -739,6 +740,10 @@ function ruleMemoHTML() {
 }
 
 // 土曜日の列の色：付ける／付けない（端末ごとに保存。日付の見出しの色は残す）
+// 入力したあとのカーソルの動き（この端末に保存）：'right' = 右（次の日）、'down' = 下（次の人）
+function moveDir() { return localStorage.getItem('shift_move_dir') === 'down' ? 'down' : 'right'; }
+function setMoveDir(v) { localStorage.setItem('shift_move_dir', v); render(); toast(v === 'down' ? '入力したら下（次の人）へ進みます' : '入力したら右（次の日）へ進みます'); }
+function advanceSel() { if (moveDir() === 'down') moveSel(1, 0); else moveSel(0, 1); }
 function satColorOn() { return localStorage.getItem('shift_sat_color') !== '0'; }
 function setSatColor(on) { localStorage.setItem('shift_sat_color', on ? '1' : '0'); render(); }
 
