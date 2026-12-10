@@ -112,6 +112,7 @@ function rulesPageHTML() {
   return `<div class="rp">${head}
     <div class="rp-grid">${basic}${ratio}${shifts}${brk}</div>
     ${comboHTML(pats)}
+    ${kasanCardHTML()}
     ${kidsHTML()}
     ${stayHTML()}
     ${customRulesHTML()}
@@ -135,6 +136,7 @@ function personalHTML(pats) {
       <td class="pc-name"><b>${esc(st.職員名)}</b><div class="muted">${esc([st.配置区分, st.雇用形態].filter(Boolean).join('・'))}</div></td>
       <td><select class="input" onchange="rpCondRun(${i},this.value)">${condRunOptions(c)}</select></td>
       <td><select class="input" onchange="rpCondSat(${i},this.value)">${condSatOptions(c)}</select></td>
+      <td class="pc-memo" title="${esc((c.加算 || []).join('、'))}">${(c.加算 || []).length ? esc(c.加算.join('・')) : dash}</td>
       <td>${c.入れる番.length ? esc(c.入れる番.join('・')) : '<span class="muted">すべて</span>'}</td>
       <td>${fx.length ? fx.map(d => WDs[d]).join('・') : dash}</td>
       <td>${c.公休数 !== undefined && c.公休数 !== '' ? esc(c.公休数) + '日' : dash}</td>
@@ -144,9 +146,9 @@ function personalHTML(pats) {
       <td><button class="btn btn-ghost btn-sm" onclick="openCondSheet('${esc(st.id)}')"><i class="ti ti-pencil"></i>くわしく</button></td></tr>`;
   }).join('');
   return `<div class="rp-card"><h4><i class="ti ti-users"></i>職員ごとの設定（${staff.length}人）</h4>
-    <div class="note" style="margin-bottom:8px">「連勤」「土曜出勤」はこの表で変えられます（すぐ保存）。入れる番・固定休・時間・給与・この人のルールは「くわしく」から変えます。</div>
-    <div class="tbl-wrap"><table class="rp-tbl pc-tbl"><thead><tr><th>職員</th><th>連勤</th><th>土曜出勤</th><th>入れる番</th><th>固定休</th><th>公休数</th><th>月の労働時間</th><th>給与の上限</th><th>この人のルール</th><th></th></tr></thead>
-    <tbody>${rows || '<tr><td colspan="10" class="muted">職員がいません</td></tr>'}</tbody></table></div></div>`;
+    <div class="note" style="margin-bottom:8px">「連勤」「土曜出勤」はこの表で変えられます（すぐ保存）。入れる番・固定休・時間・給与・この人のルールは「くわしく」から、加算は職員タブの各職員から変えます。</div>
+    <div class="tbl-wrap"><table class="rp-tbl pc-tbl"><thead><tr><th>職員</th><th>連勤</th><th>土曜出勤</th><th>加算</th><th>入れる番</th><th>固定休</th><th>公休数</th><th>月の労働時間</th><th>給与の上限</th><th>この人のルール</th><th></th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="11" class="muted">職員がいません</td></tr>'}</tbody></table></div></div>`;
 }
 async function rpCondSave(i, fn) {
   const st = (S.boot.staff || [])[i]; if (!st) return;
@@ -166,6 +168,28 @@ async function rpCondSave(i, fn) {
 function rpCondSet(i, key, val) { return rpCondSave(i, c => { c[key] = val; }); }
 function rpCondRun(i, key) { return rpCondSave(i, c => condRunApply(c, key)); }
 function rpCondSat(i, key) { return rpCondSave(i, c => condSatApply(c, key)); }
+
+// ---------- 加算（児童育成協会）の一覧 ----------
+function kasanCardHTML() {
+  const l = RP.r.加算一覧 || [];
+  return `<div class="rp-card"><h4><i class="ti ti-award"></i>加算（児童育成協会・企業主導型保育事業）</h4>
+    <div class="note" style="margin-bottom:8px">職員ごとに印をつける加算の一覧です。職員の編集画面（職員タブ）で、あてはまる加算を選べます。この園で使う加算に合わせて、足したり消したりしてください。名前や種類は、最新の助成要領で確認してください。</div>
+    <div class="kasan-list">${l.map((k, i) => `<span class="kasan-item">${esc(k)}<button class="icon-btn" title="消す" onclick="RP.r.加算一覧.splice(${i},1);rpDirty();render()"><i class="ti ti-x"></i></button></span>`).join('') || '<span class="muted">ありません</span>'}</div>
+    <div class="rp-inline" style="margin-top:8px"><input class="input" id="kasanNew" placeholder="例：1歳児配置改善加算" style="max-width:320px" onkeydown="if(event.key==='Enter')rpKasanAdd()">
+      <button class="btn btn-ghost btn-sm" onclick="rpKasanAdd()"><i class="ti ti-plus"></i>追加</button>
+      <span class="sh-spacer"></span><button class="btn btn-ghost btn-sm" onclick="rpKasanReset()">最初の一覧に戻す</button></div>
+    <div class="note" style="margin-top:6px">3歳児・4歳以上児・1歳児の配置改善加算は、職員ごとではなく「配置基準」の人数（児童○人に1人）で設定します。</div></div>`;
+}
+function rpKasanAdd() {
+  const el = document.getElementById('kasanNew'); const v = (el.value || '').trim(); if (!v) return;
+  const l = RP.r.加算一覧 = RP.r.加算一覧 || [];
+  if (!l.includes(v)) l.push(v);
+  rpDirty(); render();
+}
+function rpKasanReset() {
+  if (!confirm('加算の一覧を最初の内容に戻しますか？（職員につけた印は消えません）')) return;
+  RP.r.加算一覧 = ShiftRules.mergeRules(null).加算一覧; rpDirty(); render();
+}
 
 // ---------- 番の組み方（早番・遅番以外）・休みの前後 ----------
 function comboHTML(pats) {

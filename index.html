@@ -46,6 +46,7 @@ button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit
 .row:last-child{border-bottom:none}
 .row.tap{cursor:pointer}
 .row.tap:active{background:var(--bg3)}
+.row.row-sel{background:var(--rd-l)}
 .row-main{flex:1;min-width:0}
 .row-title{font-weight:500}
 .row-sub{font-size:11px;color:var(--tx2);margin-top:2px}
@@ -285,6 +286,9 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .sc-tbl tr.sc-off td{opacity:.5}
 .pc-name .muted{font-size:11px}
 .pc-memo{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.kasan-list{display:flex;flex-wrap:wrap;gap:6px}
+.kasan-item{display:inline-flex;align-items:center;gap:2px;background:var(--bg2);border:1px solid var(--br2);border-radius:999px;padding:2px 4px 2px 12px;font-size:13px}
+.kasan-item .icon-btn{padding:2px 4px}
 .combo-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px 24px}
 .combo-col{border:0.5px solid var(--br);border-radius:var(--r);padding:10px 12px;background:var(--bg2)}
 .combo-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:14px}
@@ -357,11 +361,11 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=26"></script>
-<script src="mock.js?v=26"></script>
-<script src="api.js?v=26"></script>
-<script src="app.js?v=26"></script>
-<script src="shift.js?v=26"></script>
-<script src="rulespage.js?v=26"></script>
+<script src="rules.js?v=27"></script>
+<script src="mock.js?v=27"></script>
+<script src="api.js?v=27"></script>
+<script src="app.js?v=27"></script>
+<script src="shift.js?v=27"></script>
+<script src="rulespage.js?v=27"></script>
 </body>
 </html>

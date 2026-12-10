@@ -168,6 +168,7 @@ async function doLogout() {
 //  ナビゲーション
 // ============================================================
 function go(nav) {
+  S.staffSel = null;   // 職員の「選んで削除」は画面を移ったら終わる
   if (S.nav === 'request' && S.req.dirty && nav !== 'request') {
     if (!confirm('提出していない変更があります。移動すると変更は消えます。よろしいですか？')) return;
     S.req.dirty = false;
@@ -618,9 +619,32 @@ function downloadCSV() {
 // ============================================================
 //  職員（作成者）
 // ============================================================
+// 選んで一括削除：S.staffSel が配列のときは選ぶモード
+function canDeleteStaff(s) { return s.id !== S.boot.me.id && (s.権限 !== '管理者' || S.boot.me.権限 === '管理者'); }
+function staffSelToggle(id) { const a = S.staffSel; const k = a.indexOf(id); k < 0 ? a.push(id) : a.splice(k, 1); render(); }
+function staffSelAll() {
+  const ok = (S.boot.staff || []).filter(canDeleteStaff).map(s => s.id);
+  S.staffSel = S.staffSel.length === ok.length ? [] : ok; render();
+}
+async function staffDeleteSelected() {
+  const ids = S.staffSel.slice(); if (!ids.length) return;
+  const names = (S.boot.staff || []).filter(s => ids.includes(s.id)).map(s => s.職員名);
+  if (!confirm(`${ids.length}人を削除しますか？\n${names.slice(0, 10).join('、')}${names.length > 10 ? ' ほか' : ''}\n（ログインできなくなります。提出済みの希望はスプレッドシートに残ります）`)) return;
+  let ok = 0;
+  try {
+    for (const id of ids) { toast(`削除中… ${ok + 1}/${ids.length}`); await StaffAPI.delete(id); ok++; }
+    toast(`${ok}人を削除しました`); S.staffSel = null;
+  } catch (e) { handleError(e); toast(`${ok}人まで削除しました`); S.staffSel = ids.slice(ok); }
+  await loadBoot(); render();
+}
 function staffHTML() {
   const list = S.boot.staff || [];
-  const rows = list.map(s => `<div class="row tap" onclick="openStaffSheet('${esc(s.id)}')">
+  const sel = Array.isArray(S.staffSel) ? S.staffSel : null;
+  const rows = list.map(s => sel ? `<div class="row tap ${sel.includes(s.id) ? 'row-sel' : ''}" ${canDeleteStaff(s) ? `onclick="staffSelToggle('${esc(s.id)}')"` : 'style="opacity:.5"'}>
+      <input type="checkbox" ${sel.includes(s.id) ? 'checked' : ''} ${canDeleteStaff(s) ? '' : 'disabled'} style="width:18px;height:18px;pointer-events:none">
+      <div class="row-main"><div class="row-title">${esc(s.職員名)}${canDeleteStaff(s) ? '' : ' <span class="muted" style="font-size:11px">（削除できません）</span>'}</div>
+      <div class="row-sub">${esc([s.職種名, s.配置区分, s.担当クラス, s.雇用形態].filter(Boolean).join('・'))}</div></div></div>`
+    : `<div class="row tap" onclick="openStaffSheet('${esc(s.id)}')">
       <div class="row-main"><div class="row-title">${esc(s.職員名)} ${s.権限 !== '職員' ? `<span class="badge b-role">${esc(s.権限)}</span>` : ''}</div>
       <div class="row-sub">${esc([s.職種名, s.配置区分, s.担当クラス, s.雇用形態].filter(Boolean).join('・'))}</div>
       ${condSummary(s.id) ? `<div class="row-sub" style="color:var(--bl)"><i class="ti ti-list-check"></i> ${esc(condSummary(s.id))}</div>` : ''}</div>
@@ -629,8 +653,13 @@ function staffHTML() {
   return `<div class="page-narrow">
     <div class="section" style="display:flex;justify-content:space-between;align-items:center">
       <div class="section-title" style="margin:0"><i class="ti ti-users"></i>${esc(S.garden)}の職員（${list.length}人）</div>
-      <div class="btn-row"><button class="btn btn-ghost btn-sm" onclick="openStaffCSV()"><i class="ti ti-file-import"></i>CSVから取り込む</button>
-      <button class="btn btn-primary btn-sm" onclick="openStaffSheet('')"><i class="ti ti-plus"></i>追加</button></div></div>
+      ${sel ? `<div class="btn-row"><button class="btn btn-ghost btn-sm" onclick="staffSelAll()"><i class="ti ti-checks"></i>すべて選ぶ／外す</button>
+        <button class="btn btn-ghost btn-sm" onclick="S.staffSel=null;render()">やめる</button>
+        <button class="btn btn-danger btn-sm" onclick="staffDeleteSelected()" ${sel.length ? '' : 'disabled'}><i class="ti ti-trash"></i>${sel.length}人を削除</button></div>`
+      : `<div class="btn-row"><button class="btn btn-ghost btn-sm" onclick="S.staffSel=[];render()"><i class="ti ti-square-check"></i>選んで削除</button>
+        <button class="btn btn-ghost btn-sm" onclick="openStaffCSV()"><i class="ti ti-file-import"></i>CSVから取り込む</button>
+        <button class="btn btn-primary btn-sm" onclick="openStaffSheet('')"><i class="ti ti-plus"></i>追加</button></div>`}</div>
+    ${sel ? '<div class="note" style="padding:0 14px 6px">削除する職員をクリックして選んでください。自分と管理者は削除できません。</div>' : ''}
     <div class="card">${rows || '<div class="empty">まだ登録されていません</div>'}</div>
     <div class="note" style="padding:0 14px">並び順は、希望一覧と「Excel貼り付け用にコピー」の行の順番になります。勤務表の行の順番と合わせてください。</div>
   </div>`;
@@ -648,6 +677,7 @@ function condSummary(sid) {
   if (c.月時間下限) out.push(c.月時間下限 + 'h以上');
   if (c.月時間上限) out.push(c.月時間上限 + 'h以下');
   if (c.月給与上限) out.push('月' + Number(c.月給与上限).toLocaleString() + '円まで');
+  if (c.加算 && c.加算.length) out.push('加算：' + c.加算.join('・'));
   if (c.メモ) out.push('メモ：' + (c.メモ.length > 30 ? c.メモ.slice(0, 30).replace(/\n/g, ' ') + '…' : c.メモ.replace(/\n/g, ' ')));
   return out.join('／');
 }
@@ -662,6 +692,30 @@ const STAFF_KEYS = {
   emp: /雇用|勤務形態|形態|常勤|パート/,
 };
 function openStaffCSV() { S.sheet = { type: 'staffcsv', rows: null, files: [] }; render(); }
+// 職種（決まった選択肢）と、配置基準での数え方（配置区分）
+const JOBS = ['保育士', '子育て支援員', 'みなし保育士', '保育補助', '看護師', '准看護師', '栄養士', '調理師', '調理補助', '事務員', '園長'];
+const JOB_PLACE = { 保育士: '保育士', 子育て支援員: '子育て支援員', みなし保育士: 'みなし保育士', 看護師: 'みなし保育士', 准看護師: 'みなし保育士' };
+function placeOfJob(job) { return JOB_PLACE[job] || 'その他'; }
+// CSVの役職・職種などの文字から職種を推測（クラス担任・統括・初任者などは保育士）
+function guessJob(s) {
+  s = String(s || '').replace(/\s+/g, '');
+  if (JOBS.includes(s)) return s;
+  if (/准看護/.test(s)) return '准看護師';
+  if (/看護/.test(s)) return '看護師';
+  if (/みなし/.test(s)) return 'みなし保育士';
+  if (/支援員/.test(s)) return '子育て支援員';
+  if (/保育補助|補助保育|保育助手/.test(s)) return '保育補助';
+  if (/栄養/.test(s)) return '栄養士';
+  if (/調理補助|調理助手|調理員補助/.test(s)) return '調理補助';
+  if (/調理|給食|厨房|コック/.test(s)) return '調理師';
+  if (/事務/.test(s)) return '事務員';
+  if (/園長|施設長/.test(s)) return '園長';
+  return '保育士';
+}
+function jobSelect(attrs, cur) {
+  const list = JOBS.includes(cur) || !cur ? JOBS : JOBS.concat([cur]);
+  return `<select class="input" ${attrs}>${list.map(j => `<option ${j === cur ? 'selected' : ''}>${esc(j)}</option>`).join('')}</select>`;
+}
 function guessPlacement(s) {
   s = String(s || '');
   if (PLACEMENTS_LIST().includes(s)) return s;
@@ -729,7 +783,8 @@ function staffRowsFromTable(table) {
       else if (!cls && /歳|才|組|クラス|フリー|乳児|幼児/.test(x)) cls = x;
       else if (!job && /保育|看護|調理|栄養|事務|用務|支援員|園長|主任|教諭|運転|清掃/.test(x)) job = x;
     });
-    return { on: !dup, dup, 職員名: name, 職種名: job, 配置区分: ci.place >= 0 && g(ci.place) ? guessPlacement(g(ci.place)) : guessPlacement(job), 担当クラス: cls, 雇用形態: guessEmp(emp || job) };
+    const j = guessJob(job);
+    return { on: !dup, dup, 職員名: name, 職種名: j, 配置区分: ci.place >= 0 && g(ci.place) ? guessPlacement(g(ci.place)) : placeOfJob(j), 担当クラス: cls, 雇用形態: guessEmp(emp || job) };
   }).filter(Boolean);
 }
 async function staffCSVRead(files) {
@@ -765,11 +820,11 @@ function staffCSVHTML() {
   const body = rows.map((r, i) => `<tr class="${r.on ? '' : 'sc-off'}">
       <td><input type="checkbox" ${r.on ? 'checked' : ''} onchange="S.sheet.rows[${i}].on=this.checked;render()"></td>
       <td>${txt(i, '職員名')}${r.dup ? '<div class="muted" style="font-size:11px">登録済み</div>' : ''}</td>
-      <td>${txt(i, '職種名', '例：保育士')}</td><td>${sel(i, '配置区分', P)}</td><td>${txt(i, '担当クラス')}</td><td>${sel(i, '雇用形態', ['常勤', 'パート'])}</td></tr>`).join('');
+      <td>${jobSelect(`onchange="S.sheet.rows[${i}].職種名=this.value;S.sheet.rows[${i}].配置区分=placeOfJob(this.value);render()"`, rows[i].職種名)}</td><td>${sel(i, '配置区分', P)}</td><td>${txt(i, '担当クラス')}</td><td>${sel(i, '雇用形態', ['常勤', 'パート'])}</td></tr>`).join('');
   return head + `
     <div class="rp-inline" style="margin-bottom:8px"><b>${rows.length}人</b><span>（新しい人 ${rows.filter(r => !r.dup).length}人・登録済み ${rows.filter(r => r.dup).length}人）</span><span class="muted">${esc(sh.files.join('、'))}</span><span class="sh-spacer"></span>
       <button class="btn btn-ghost btn-sm" onclick="S.sheet.rows=null;render()">読み直す</button></div>
-    <div class="note" style="margin-bottom:8px">配置区分と雇用形態は職種などから推測しています。違うところは直してください。すでに登録されている名前はチェックを外しています。権限は「職員」、PINは未設定で登録されます（あとで職員ごとに設定）。</div>
+    <div class="note" style="margin-bottom:8px">職種はCSVの役職などから推測しています（クラス担任・統括・初任者などは保育士）。職種を変えると配置区分も合わせて変わります。違うところは直してください。すでに登録されている名前はチェックを外しています。権限は「職員」、PINは未設定で登録されます（あとで職員ごとに設定）。</div>
     <div class="tbl-wrap" style="max-height:52vh"><table class="rp-tbl sc-tbl"><thead><tr><th></th><th>職員名</th><th>職種名</th><th>配置区分</th><th>担当クラス</th><th>雇用形態</th></tr></thead><tbody>${body}</tbody></table></div>
     <button class="btn btn-green btn-block" style="margin-top:12px" id="scSave" onclick="staffCSVSave()" ${n ? '' : 'disabled'}><i class="ti ti-check"></i>${n}人を登録する</button>`;
 }
@@ -794,9 +849,21 @@ async function staffCSVSave() {
   render();
 }
 
+// 加算（児童育成協会）：一覧は園のルール、職員ごとの印は個人条件の「加算」に入れる
+function kasanList() { return (ShiftRules.mergeRules(S.boot.rules).加算一覧 || []); }
+function kasanChips(cur, onclickOf) {
+  const list = kasanList().concat((cur || []).filter(k => !kasanList().includes(k)));
+  if (!list.length) return '<span class="muted">加算の一覧が空です（ルール画面の「全体」で追加できます）</span>';
+  return `<div class="chips">${list.map((k, i) => `<button type="button" class="chip chip-sm ${(cur || []).includes(k) ? 'on' : ''}" onclick="${onclickOf(i, k)}">${esc(k)}</button>`).join('')}</div>`;
+}
+function staffKasanToggle(btn, i) {
+  const k = btn.textContent, a = S.sheet.kasan; const j = a.indexOf(k);
+  j < 0 ? a.push(k) : a.splice(j, 1); btn.classList.toggle('on', j < 0);
+}
 function openStaffSheet(id) {
   const s = id ? (S.boot.staff || []).find(x => x.id === id) : null;
-  S.sheet = { type: 'staff', s: s ? Object.assign({}, s) : { 園: S.garden, 配置区分: '保育士', 権限: '職員', 雇用形態: '常勤', 並び順: String((S.boot.staff || []).length + 1) } };
+  const kasan = ((id && (S.boot.conds || {})[id]) || {}).加算 || [];
+  S.sheet = { type: 'staff', kasan: kasan.slice(), kasan0: JSON.stringify(kasan), s: s ? Object.assign({}, s) : { 園: S.garden, 配置区分: '保育士', 権限: '職員', 雇用形態: '常勤', 並び順: String((S.boot.staff || []).length + 1) } };
   render();
 }
 
@@ -809,8 +876,11 @@ function staffSheetHTML() {
   return `<div class="sheet-h"><h3>${s.id ? '職員の編集' : '職員の追加'}</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
     <div class="field"><label>職員名</label><input class="input" id="f_name" value="${esc(s.職員名)}" maxlength="30"></div>
     <div class="grid2">
-      <div class="field"><label>職種名（表示用）</label><input class="input" id="f_job" value="${esc(s.職種名)}" placeholder="例：保育士、調理師"></div>
+      <div class="field"><label>職種</label>${jobSelect(`id="f_job" onchange="const p=document.getElementById('f_place');if(p)p.value=placeOfJob(this.value)"`, s.職種名 || '保育士')}</div>
       <div class="field"><label>配置区分</label>${sel('f_place', C.PLACEMENTS, s.配置区分)}</div>
+    </div>
+    <div class="field"><label>加算（児童育成協会・あてはまるものをすべて）</label>${kasanChips(S.sheet.kasan, (i) => `staffKasanToggle(this, ${i})`)}</div>
+    <div class="grid2">
       <div class="field"><label>担当クラス</label><input class="input" id="f_class" value="${esc(s.担当クラス)}" placeholder="例：0歳、4・5歳、フリー"></div>
       <div class="field"><label>雇用形態</label>${sel('f_emp', ['常勤', 'パート'], s.雇用形態)}</div>
       <div class="field"><label>権限</label>${isSelf ? `<input class="input" value="${esc(s.権限)}" disabled><input type="hidden" id="f_role" value="${esc(s.権限)}">` : sel('f_role', roles, s.権限)}</div>
@@ -838,7 +908,13 @@ async function saveStaffForm() {
   if (body.初期PIN && !/^\d{4,8}$/.test(body.初期PIN)) { toast('PINは4〜8桁の数字にしてください'); return; }
   $('#staffSave').disabled = true;
   try {
-    await StaffAPI.save(body);
+    const res = await StaffAPI.save(body);
+    const sid = s.id || (res && res.id);
+    if (sid && JSON.stringify(S.sheet.kasan) !== S.sheet.kasan0) {
+      const c = Object.assign({}, (S.boot.conds || {})[sid] || {});
+      if (S.sheet.kasan.length) c.加算 = S.sheet.kasan.slice(); else delete c.加算;
+      await ShiftAPI.saveCond(sid, c);
+    }
     S.sheet = null; toast('保存しました');
     await loadBoot();
   } catch (e) { handleError(e); const b = $('#staffSave'); if (b) b.disabled = false; }
