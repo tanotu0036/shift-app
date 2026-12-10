@@ -176,7 +176,9 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .sh-tbl{font-size:12px}
 .sh-tbl th,.sh-tbl td{min-width:28px;height:28px;padding:2px 3px}
 .sh-tbl thead th{line-height:1.15}
-.sh-tbl .closed{background:var(--rd-l)}
+/* 休園日（日曜・祝日など）の列は、クラスの色を重ねず濃いめのピンクで目立たせる */
+.sh-tbl .closed{background:#F2C3B4}
+.sh-tbl tr.cc-row td.cell.closed{background-image:none}
 .sh-tbl .sat{background:var(--bl-l)}
 .sh-tbl.no-sat td.sat{background-color:transparent}
 .sh-tbl tr.cls-end td{border-bottom:2px solid #5E5A52}
@@ -376,11 +378,11 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=36"></script>
-<script src="mock.js?v=36"></script>
-<script src="api.js?v=36"></script>
-<script src="app.js?v=36"></script>
-<script src="shift.js?v=36"></script>
-<script src="rulespage.js?v=36"></script>
+<script src="rules.js?v=37"></script>
+<script src="mock.js?v=37"></script>
+<script src="api.js?v=37"></script>
+<script src="app.js?v=37"></script>
+<script src="shift.js?v=37"></script>
+<script src="rulespage.js?v=37"></script>
 </body>
 </html>
