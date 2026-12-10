@@ -173,11 +173,7 @@ function shiftTableHTML() {
   // ---- 下の集計 ----
   const foot = [];
   const frow = (label, fn, cls = '') => foot.push(`<tr class="foot ${cls}"><td class="sticky">${label}</td>${days.map(day => `<td class="${dcls(day)}">${fn(day, ev.daySum[day.ds])}</td>`).join('')}<td colspan="${sumHeads.length}" class="sum-first"></td></tr>`);
-  frow('出勤人数', (day, x) => x.workers || '', 'foot-top');
-  const classes = [];
-  d.staff.forEach(s => { if (s.担当クラス && ShiftRules.category(s) && !classes.includes(s.担当クラス)) classes.push(s.担当クラス); });
-  classes.forEach(c => frow(`${classDot(c)}<span class="muted">${esc(c)}</span> 出勤`, (day, x) => x.open ? (x.classWork[c] || 0) : ''));
-  workPats.forEach(p => frow(`<span class="muted">${esc(p.記号)}番</span>`, (day, x) => x.perPat[p.記号] || ''));
+  workPats.forEach((p, i) => frow(`<span class="muted">${esc(p.記号)}番</span>`, (day, x) => x.perPat[p.記号] || '', i === 0 ? 'foot-top' : ''));
   frow('休み（休・×・有など）', (day, x) => x.offCount || '');
   frow('必要数（最大）', (day, x) => x.open && x.peakNeed ? x.peakNeed : '');
   frow('最小の余裕', (day, x) => x.open && x.minSlack != null ? `<span class="${x.minSlack < 0 ? 'bad' : x.minSlack === 0 ? 'tight' : ''}">${x.minSlack}</span>` : '');
@@ -189,6 +185,12 @@ function shiftTableHTML() {
     const short = e.some(p => p.msg.includes('保育士不在') || p.msg.includes('保不在')) ? '保不在' : e.some(p => p.msg.includes('〜')) ? '基準未満' : e.some(p => p.msg.includes('休憩')) ? '休憩' : '要確認';
     return `<span class="bad" style="cursor:pointer" onclick="openDayDetail('${day.ds}')">${short}</span>`;
   }, 'foot-judge');
+  // 出勤人数・クラスごとの出勤は「判定」の下
+  frow('出勤人数', (day, x) => x.workers || '', 'foot-top');
+  const classes = [];
+  d.staff.forEach(s => { if (s.担当クラス && ShiftRules.category(s) && !classes.includes(s.担当クラス)) classes.push(s.担当クラス); });
+  classes.forEach(c => frow(`${classDot(c)}<span class="muted">${esc(c)}</span> 出勤`, (day, x) => x.open ? (x.classWork[c] || 0) : ''));
+
 
   return `<div class="tbl-wrap sh-wrap"><table class="tbl sh-tbl ${satColorOn() ? '' : 'no-sat'}"><thead>${head}</thead><tbody>${eventRowHTML(days, dcls, sumHeads.length)}${rows}${foot.join('')}</tbody></table></div>`;
 }
