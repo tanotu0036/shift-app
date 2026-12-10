@@ -109,6 +109,7 @@ function rulesPageHTML() {
 
   return `<div class="rp">${head}
     <div class="rp-grid">${basic}${ratio}${shifts}${brk}</div>
+    ${comboHTML(pats)}
     ${kidsHTML()}
     ${stayHTML()}
     ${customRulesHTML()}
@@ -119,6 +120,52 @@ function rulesPageHTML() {
 }
 
 // ---------- 園児数（在籍） ----------
+// ---------- 番の組み方（早番・遅番以外）・休みの前後 ----------
+function comboHTML(pats) {
+  const r = RP.r, list = r.番の組み方 || [], ba = r.休みの前後 || {};
+  const opt = (vals, cur) => vals.map(v => { const [val, lbl] = Array.isArray(v) ? v : [v, v]; return `<option value="${esc(val)}" ${String(val) === String(cur) ? 'selected' : ''}>${esc(lbl)}</option>`; }).join('');
+  const rows = list.map((x, i) => `<tr>
+      <td><select class="input" onchange="rpComboSet(${i},'優先',Number(this.value))">${opt([1, 2, 3, 4, 5, 6].map(n => [n, `第${n}優先`]), x.優先 || 1)}</select></td>
+      <td><div class="rp-inline"><select class="input" style="width:72px" onchange="rpComboSet(${i},'番',this.value)">${opt(pats.map(p => p.記号), x.番)}</select> 番</div></td>
+      <td><div class="rp-inline"><input class="input" type="number" min="1" style="width:64px" value="${esc(x.人数)}" onchange="rpComboSet(${i},'人数',Number(this.value))"> 人</div></td>
+      <td><select class="input" onchange="rpComboSet(${i},'曜日',this.value)">${opt(['毎日', '平日', '土曜'], x.曜日 || '毎日')}</select></td>
+      <td><button class="icon-btn" title="削除" onclick="RP.r.番の組み方.splice(${i},1);rpDirty();render()"><i class="ti ti-trash"></i></button></td></tr>`).join('');
+  // 優先ごとのまとめ（平日）
+  const tiers = {};
+  list.filter(x => x.番 && (x.曜日 || '毎日') !== '土曜').forEach(x => { (tiers[x.優先 || 1] = tiers[x.優先 || 1] || []).push(`${x.番}番${x.人数}人`); });
+  const summary = Object.keys(tiers).sort((a, b) => a - b).map(k => `<b>第${k}優先</b> ${tiers[k].join('・')}`).join(' → ');
+  const chk = (key, label, note) => `<label class="ba-opt"><input type="checkbox" ${ba[key] ? 'checked' : ''} onchange="RP.r.休みの前後=Object.assign({},RP.r.休みの前後,{${key}:this.checked});rpDirty();render()"> <b>${label}</b><br><span class="muted">${note}</span></label>`;
+  return `<div class="rp-card"><h4><i class="ti ti-stack-2"></i>番の組み方（早番・遅番以外）と休みの前後</h4>
+    <div class="combo-cols">
+      <div>
+        <div class="rp-h5" style="margin-top:0">番の組み方（優先順）</div>
+        ${list.length ? `<table class="rp-tbl"><thead><tr><th>優先</th><th>番</th><th>人数</th><th>曜日</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="muted" style="margin:6px 0">まだありません（今は、足りない時間帯を見てアプリが番を選びます）</div>'}
+        <button class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="rpComboAdd()"><i class="ti ti-plus"></i>番を追加</button>
+        ${summary ? `<div class="combo-sum">平日の組み方：${summary}</div>` : ''}
+        <div class="note" style="margin-top:6px">早番・遅番を入れたあと、残りの出勤者を<b>第1優先から順に</b>入れます。出勤できる人が少ない日は、優先の低い番から入らなくなります。ここで決めた人数より多く出勤している人は、足りない時間帯を見てアプリが番を選びます。配置基準が満たせないときだけ、組み方を変えることがあります。</div>
+      </div>
+      <div>
+        <div class="rp-h5" style="margin-top:0">休みの前後</div>
+        ${chk('前日早く', '休みの前日は早番', '早番に入れなければ、なるべく早い番にする')}
+        ${chk('翌日遅く', '休みの次の日は遅番', '遅番に入れなければ、なるべく遅い番にする')}
+        <div class="note" style="margin-top:6px">「できれば」の設定です。配置基準や早番・遅番の回数の偏りのほうを優先することがあります。</div>
+      </div>
+    </div></div>`;
+}
+function rpComboSet(i, key, val) {
+  const l = RP.r.番の組み方; l[i][key] = val;
+  if (key === '優先') l.sort((a, b) => (a.優先 || 1) - (b.優先 || 1));
+  rpDirty(); render();
+}
+function rpComboAdd() {
+  const l = RP.r.番の組み方 = RP.r.番の組み方 || [];
+  const pats = (S.boot.patterns || []).filter(p => p.種別 === '勤務').map(p => p.記号);
+  const used = [String(RP.r.早番.番), String(RP.r.遅番.平日), String(RP.r.遅番.土曜), ...l.map(x => String(x.番))];
+  const last = l.length ? l[l.length - 1].優先 || 1 : 1;
+  l.push({ 優先: l.length ? last + 1 : 1, 番: pats.find(p => !used.includes(String(p))) || pats[0], 人数: 1, 曜日: '毎日' });
+  rpDirty(); render();
+}
+
 function kidsHTML() {
   const r = RP.r;
   const rows = r.児童.map((c, i) => `<tr>

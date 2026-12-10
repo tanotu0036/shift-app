@@ -25,7 +25,9 @@ const ShiftRules = (() => {
     遅番: { 平日: '8', 土曜: '7', 人数: 2 },
     休憩: { 対象時間: 6, 長さ: 60, 除外: 60 },
     連勤上限: 5,
-    細かいルール: [],          // 定型ルール（番の人数・時間帯の人数・同時に休まない・番の回数）
+    番の組み方: [],            // 早番・遅番以外の番を、優先順に何人ずつ入れるか [{番, 人数, 優先, 曜日:'毎日'|'平日'|'土曜'}]
+    休みの前後: { 前日早く: false, 翌日遅く: false },   // 休みの前日は早い番、休みの次の日は遅い番
+    細かいルール: [],         // 定型ルール（番の人数・時間帯の人数・同時に休まない・番の回数）
     ルールメモ: '',            // 自由記述のルール（シフト表の上に表示して確認に使う）
     児童: [
       { クラス: '0歳', 区分: '0歳', 人数: 4 },
@@ -683,6 +685,21 @@ const ShiftRules = (() => {
       return fitsTimeReq(cellInfo({ 記号: p.記号 }, patMap), req);
     };
     const eInfo = patMap[earlySym] ? cellInfo({ 記号: earlySym }, patMap) : null;
+    // 休みの前日・次の日（設定がオンのときだけ）
+    const ba = rules.休みの前後 || {};
+    let prefOn = true;
+    const preOff = (st, day) => prefOn && !!ba.前日早く && day.d < days.length && isOffLike(kindAt(st.id, days[day.d].ds));
+    const postOff = (st, day) => prefOn && !!ba.翌日遅く && day.d >= 2 && isOffLike(kindAt(st.id, days[day.d - 2].ds));
+    // 早い番・遅い番からどれだけ離れているか（時間）。休みの前日は早く、次の日は遅く
+    const workPats = ctx.patterns.filter(p => p.種別 === '勤務').map(p => cellInfo({ 記号: p.記号 }, patMap)).filter(i => i.start != null);
+    const minStart = workPats.length ? Math.min(...workPats.map(i => i.start)) : 0;
+    const maxEnd = workPats.length ? Math.max(...workPats.map(i => i.end)) : 0;
+    const prefCost = (st, info, day) => (preOff(st, day) ? (info.start - minStart) / 60 : 0) + (postOff(st, day) ? (maxEnd - info.end) / 60 : 0);
+    // 番の組み方（優先順）
+    const comboFor = day => (rules.番の組み方 || [])
+      .map((x, i) => Object.assign({ i }, x))
+      .filter(x => x.番 && patMap[x.番] && Number(x.人数) > 0 && (!x.曜日 || x.曜日 === '毎日' || (x.曜日 === '土曜') === !!day.sat))
+      .sort((a, b) => (Number(a.優先) || 1) - (Number(b.優先) || 1) || a.i - b.i);
     const middleSet = (st, day) => {
       const lateSym = lateSymOf(day);
       const lInfo = patMap[lateSym] ? cellInfo({ 記号: lateSym }, patMap) : null;
@@ -725,11 +742,30 @@ const ShiftRules = (() => {
         if (!last.some(w => w.cat === 'H')) b += 100;
       }
       dayRuleProblems(rules, day, ws, counts, id => offLike(kindAt(id, day.ds))).forEach(p => { b += p.level === 'error' ? 100 : 3; });
+      ws.forEach(w => { b += prefCost(w.st, w.info, day) * 0.3; });   // 休みの前後の番（できれば）
       if (withBreaks && b < 50) b += planBreaks(rules, ws, counts).failed.length * 100;
       return b;
     }
 
+    // 休みの前後の希望を入れて組み、配置基準などのエラーが出る日は希望なしで組み直して、よいほうを使う
     function assignDay(day, quick) {
+      prefOn = true;
+      assignDayCore(day, quick);
+      if (quick || !(ba.前日早く || ba.翌日遅く) || !day.open) return;
+      const b1 = dayBad(day);
+      if (b1 < 50) return;
+      const snap = {}; staff.forEach(st => { snap[st.id] = out[st.id][day.ds] ? clone(out[st.id][day.ds]) : null; });
+      const sc = clone(cnt);
+      prefOn = false;
+      assignDayCore(day, quick);
+      const b2 = dayBad(day);
+      prefOn = true;
+      if (b2 >= b1 - 1) {
+        staff.forEach(st => { if (snap[st.id]) out[st.id][day.ds] = snap[st.id]; else delete out[st.id][day.ds]; });
+        Object.keys(sc).forEach(k => cnt[k] = sc[k]);
+      }
+    }
+    function assignDayCore(day, quick) {
       if (!day.open) return;
       const lateSym = lateSymOf(day);
       // 自動で入れた番を消して、割り当て前に戻す
@@ -769,15 +805,31 @@ const ShiftRules = (() => {
           let cand = free.filter(st => okFor(st, p, day) && category(st));
           if (!hasH) { const h = cand.filter(st => category(st) === 'H'); if (h.length) cand = h; }
           if (!cand.length) break;
-          cand.sort((a, b) => cnt[a.id][key] - cnt[b.id][key] || (cnt[a.id].pat[sym] || 0) - (cnt[b.id].pat[sym] || 0));
+          // 早番は休みの前日の人を先に・休みの次の日の人を後に（遅番は逆）
+          const pref = st => key === 'early' ? (preOff(st, day) ? 0 : postOff(st, day) ? 2 : 1) : (postOff(st, day) ? 0 : preOff(st, day) ? 2 : 1);
+          cand.sort((a, b) => pref(a) - pref(b) || cnt[a.id][key] - cnt[b.id][key] || (cnt[a.id].pat[sym] || 0) - (cnt[b.id].pat[sym] || 0));
           const st = cand[0];
           assign(st, p); if (category(st) === 'H') hasH = true; need--;
         }
       };
       fillShift(earlySym, 'early');
       fillShift(lateSym, 'late');
+      const mids = [], comboIds = new Set();
+      // 番の組み方：優先順に、決めた人数を入れる（人が足りなければ優先の低いものから入らない）
+      comboFor(day).forEach(x => {
+        const p = patMap[x.番];
+        let need = Number(x.人数) - staff.filter(st => (out[st.id][day.ds] || {}).記号 === x.番).length;
+        const info = cellInfo({ 記号: x.番 }, patMap);
+        while (need > 0) {
+          const cand = free.filter(st => category(st) && okFor(st, p, day));
+          if (!cand.length) break;
+          const cost = st => prefCost(st, info, day) * 3 + (cnt[st.id].pat[x.番] || 0) * 0.5 + (category(st) === 'H' ? 0 : 0.1);
+          cand.sort((a, b) => cost(a) - cost(b));
+          const st = cand[0];
+          assign(st, p); mids.push(st); comboIds.add(st.id); need--;
+        }
+      });
       // 残りの人：足りない時間帯・休憩で抜ける時間帯を埋める番
-      const mids = [];
       const order = free.slice().sort((a, b) => (category(a) === 'H' ? 0 : 1) - (category(b) === 'H' ? 0 : 1));
       order.forEach(st => {
         const cands = middleSet(st, day).mid;
@@ -795,6 +847,7 @@ const ShiftRules = (() => {
             else sc += 1 / (1 + Math.max(0, chk.slack));
           });
           sc -= (cnt[st.id].pat[p.記号] || 0) * 0.3;
+          sc -= prefCost(st, info, day) * 1.5;
           if (!best || sc > best.sc) best = { p, sc };
         });
         assign(st, best.p);
@@ -811,7 +864,8 @@ const ShiftRules = (() => {
           const ms = middleSet(st, day);
           ms.all.forEach(p => {
             if (p.記号 === from) return;
-            const isMid = ms.mid.includes(p);
+            // 番の組み方で入れた人は、エラーが減るときだけ動かす
+            const isMid = ms.mid.includes(p) && !comboIds.has(st.id);
             set(st.id, day.ds, p.記号);
             const b = dayBad(day);
             set(st.id, day.ds, from);
