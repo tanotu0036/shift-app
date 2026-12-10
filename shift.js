@@ -141,8 +141,10 @@ function shiftTableHTML() {
       sum.late, round1(sum.hours), sum.fte != null ? sum.fte.toFixed(2) : '',
       ...(hasSalary ? [sum.salary != null ? sum.salary.toLocaleString() : ''] : []),
     ];
-    return `<tr><td class="sticky name-cell" title="${esc(cm && cm.コメント ? '希望・連絡：' + cm.コメント : '')}">
-      <div class="nm">${esc(st.職員名)}${cm && cm.コメント ? ' <i class="ti ti-message" style="color:var(--gd)"></i>' : ''}</div>
+    const pmemo = ((d.conds || {})[st.id] || {}).メモ || '';
+    const tip = [cm && cm.コメント ? '希望・連絡：' + cm.コメント : '', pmemo ? 'この人のルール：' + pmemo : ''].filter(Boolean).join('\n');
+    return `<tr><td class="sticky name-cell" title="${esc(tip)}">
+      <div class="nm">${esc(st.職員名)}${cm && cm.コメント ? ' <i class="ti ti-message" style="color:var(--gd)"></i>' : ''}${pmemo ? ' <i class="ti ti-notes" style="color:var(--bl)"></i>' : ''}</div>
       <div class="cls">${esc([st.担当クラス, st.配置区分 !== '保育士' ? st.配置区分 : ''].filter(Boolean).join('・'))}</div></td>
       ${tds}${vals.map((v, i) => `<td class="sum ${i === 0 ? 'sum-first' : ''}">${v}</td>`).join('')}</tr>`;
   }).join('');
@@ -351,6 +353,7 @@ function paletteHTML() {
       <button class="sheet-x" onclick="moveSel(0,-1)" title="前の日"><i class="ti ti-chevron-left"></i></button>
       <button class="sheet-x" onclick="moveSel(0,1)" title="次の日"><i class="ti ti-chevron-right"></i></button>
       <button class="sheet-x" onclick="SH.sel=null;SH.selEnd=null;render()"><i class="ti ti-x"></i></button></div>
+    ${!isMulti() && ((d.conds || {})[sel.sid] || {}).メモ ? `<div class="pal-memo"><i class="ti ti-notes"></i>${esc(d.conds[sel.sid].メモ)}</div>` : ''}
     <div class="pal-row"><span class="pal-lbl">勤務</span><div class="pal-btns">${work}</div></div>
     <div class="pal-row"><span class="pal-lbl">休み</span><div class="pal-btns">${off}
       <button class="pal-btn pal-half" onclick="halfCell(true)" title="前半だけ勤務して後半は半休">${esc(ex)}半</button>
@@ -624,12 +627,16 @@ function condSheetHTML() {
       <div class="field"><label>月の給与の上限（円）</label>${num('c_smax', c.月給与上限, '例：108333（扶養）')}</div>
     </div>
     <div class="note" style="margin-bottom:12px">月の給与の上限は「時給×労働時間」で判定します（扶養内：年130万円÷12＝108,333円）。</div>
+    <div class="field"><label>この人のルール（自由に書けます）</label>
+      <textarea class="input" id="c_memo" placeholder="例：&#10;・第2・第4土曜は休み&#10;・子どものお迎えがあるので水曜は17時まで&#10;・4月は0歳クラスに固定">${esc(c.メモ || '')}</textarea>
+      <div class="note" style="margin-top:4px">シフト表で名前の横に <i class="ti ti-notes"></i> が付き、その人のマスを選ぶと表示されます（自動のチェックはしません）。</div></div>
     <button class="btn btn-green btn-block" id="condSave" onclick="saveCondForm()"><i class="ti ti-check"></i>保存</button>`;
 }
 function readCondForm() {
   const c = S.sheet.c;
   const v = id => { const el = document.getElementById(id); return el && el.value !== '' ? Number(el.value) : ''; };
   c.公休数 = v('c_off'); c.連勤上限 = v('c_run'); c.月時間下限 = v('c_hmin'); c.月時間上限 = v('c_hmax'); c.時給 = v('c_wage'); c.月給与上限 = v('c_smax');
+  const memo = document.getElementById('c_memo'); if (memo) c.メモ = memo.value.trim();
   Object.keys(c).forEach(k => { if (c[k] === '') delete c[k]; });
   return c;
 }
@@ -652,9 +659,13 @@ async function saveCondForm() {
 
 // ルールメモ（自由記述）をシフト表の上に出す
 function ruleMemoHTML() {
-  const memo = (SH.data && SH.data.rules && SH.data.rules.ルールメモ) || '';
-  if (!memo.trim()) return '';
+  const memo = ((SH.data && SH.data.rules && SH.data.rules.ルールメモ) || '').trim();
+  const people = SH.data.staff.map(s => ({ s, m: (((SH.data.conds || {})[s.id] || {}).メモ || '').trim() })).filter(x => x.m);
+  if (!memo && !people.length) return '';
   return `<details class="rule-memo" ${SH.memoClosed ? '' : 'open'} ontoggle="SH.memoClosed=!this.open">
-    <summary><i class="ti ti-notes"></i>この園のルール（メモ）も確認してください</summary>
-    <div class="rule-memo-text">${esc(memo)}</div></details>`;
+    <summary><i class="ti ti-notes"></i>文章で書いたルールも確認してください（園${memo ? '1件' : 'なし'}・個人${people.length}人）</summary>
+    <div class="rule-memo-cols">
+      ${memo ? `<div><div class="rule-memo-h">この園のルール</div><div class="rule-memo-text">${esc(memo)}</div></div>` : ''}
+      ${people.length ? `<div><div class="rule-memo-h">個人のルール</div>${people.map(x => `<div class="rule-memo-p"><b>${esc(x.s.職員名)}</b><div class="rule-memo-text">${esc(x.m)}</div></div>`).join('')}</div>` : ''}
+    </div></details>`;
 }

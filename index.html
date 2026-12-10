@@ -285,7 +285,12 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .rp-memo{min-height:140px}
 .rule-memo{margin:0 12px 8px;background:var(--gd-l);border:1px solid #E5D3A8;border-radius:var(--r);padding:8px 12px}
 .rule-memo summary{cursor:pointer;font-weight:700;font-size:13px;color:#7A5E20;display:flex;align-items:center;gap:6px}
-.rule-memo-text{white-space:pre-wrap;font-size:13px;line-height:1.7;margin-top:6px}
+.rule-memo-text{white-space:pre-wrap;font-size:13px;line-height:1.7}
+.rule-memo-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:8px 20px;margin-top:6px}
+.rule-memo-h{font-size:12px;font-weight:700;color:#7A5E20;margin-bottom:2px}
+.rule-memo-p{margin-bottom:6px}
+.rule-memo-p b{font-size:12px}
+.pal-memo{background:var(--bl-l);color:#2F5670;border-radius:var(--r-sm);padding:5px 10px;font-size:12px;line-height:1.6;white-space:pre-wrap;margin-bottom:6px;display:flex;gap:6px}
 
 @media (max-width:699px){.rp-grid,.csv-cols{grid-template-columns:1fr}.rp-form{grid-template-columns:1fr}.cr-row{grid-template-columns:1fr}.cr-side{justify-content:flex-start}}
 
@@ -322,11 +327,11 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=9"></script>
-<script src="mock.js?v=9"></script>
-<script src="api.js?v=9"></script>
-<script src="app.js?v=9"></script>
-<script src="shift.js?v=9"></script>
-<script src="rulespage.js?v=9"></script>
+<script src="rules.js?v=10"></script>
+<script src="mock.js?v=10"></script>
+<script src="api.js?v=10"></script>
+<script src="app.js?v=10"></script>
+<script src="shift.js?v=10"></script>
+<script src="rulespage.js?v=10"></script>
 </body>
 </html>

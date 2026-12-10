@@ -646,6 +646,7 @@ function condSummary(sid) {
   if (c.月時間下限) out.push(c.月時間下限 + 'h以上');
   if (c.月時間上限) out.push(c.月時間上限 + 'h以下');
   if (c.月給与上限) out.push('月' + Number(c.月給与上限).toLocaleString() + '円まで');
+  if (c.メモ) out.push('メモ：' + (c.メモ.length > 30 ? c.メモ.slice(0, 30).replace(/\n/g, ' ') + '…' : c.メモ.replace(/\n/g, ' ')));
   return out.join('／');
 }
 
