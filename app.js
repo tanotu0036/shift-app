@@ -643,10 +643,10 @@ function staffHTML() {
   const rows = list.map(s => sel ? `<div class="row tap ${sel.includes(s.id) ? 'row-sel' : ''}" ${canDeleteStaff(s) ? `onclick="staffSelToggle('${esc(s.id)}')"` : 'style="opacity:.5"'}>
       <input type="checkbox" ${sel.includes(s.id) ? 'checked' : ''} ${canDeleteStaff(s) ? '' : 'disabled'} style="width:18px;height:18px;pointer-events:none">
       <div class="row-main"><div class="row-title">${esc(s.職員名)}${canDeleteStaff(s) ? '' : ' <span class="muted" style="font-size:11px">（削除できません）</span>'}</div>
-      <div class="row-sub">${esc([s.職種名, s.配置区分, s.担当クラス, s.雇用形態].filter(Boolean).join('・'))}</div></div></div>`
+      <div class="row-sub">${esc([s.職種名, staffPlaceText(s), s.担当クラス, s.雇用形態].filter(Boolean).join('・'))}</div></div></div>`
     : `<div class="row tap" onclick="openStaffSheet('${esc(s.id)}')">
       <div class="row-main"><div class="row-title">${esc(s.職員名)} ${s.権限 !== '職員' ? `<span class="badge b-role">${esc(s.権限)}</span>` : ''}</div>
-      <div class="row-sub">${esc([s.職種名, s.配置区分, s.担当クラス, s.雇用形態].filter(Boolean).join('・'))}</div>
+      <div class="row-sub">${esc([s.職種名, staffPlaceText(s), s.担当クラス, s.雇用形態].filter(Boolean).join('・'))}</div>
       ${condSummary(s.id) ? `<div class="row-sub" style="color:var(--bl)"><i class="ti ti-list-check"></i> ${esc(condSummary(s.id))}</div>` : ''}</div>
       ${s.PIN設定済み ? '' : '<span class="badge b-open">PIN未設定</span>'}
       <i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`).join('');
@@ -784,7 +784,7 @@ function staffRowsFromTable(table) {
       else if (!job && /保育|看護|調理|栄養|事務|用務|支援員|園長|主任|教諭|運転|清掃/.test(x)) job = x;
     });
     const j = guessJob(job);
-    return { on: !dup, dup, 職員名: name, 職種名: j, 配置区分: ci.place >= 0 && g(ci.place) ? guessPlacement(g(ci.place)) : placeOfJob(j), 担当クラス: cls, 雇用形態: guessEmp(emp || job) };
+    return { on: !dup, dup, 職員名: name, 職種名: j, 配置区分: placeOfJob(j), 担当クラス: cls, 雇用形態: guessEmp(emp || job) };
   }).filter(Boolean);
 }
 async function staffCSVRead(files) {
@@ -820,12 +820,12 @@ function staffCSVHTML() {
   const body = rows.map((r, i) => `<tr class="${r.on ? '' : 'sc-off'}">
       <td><input type="checkbox" ${r.on ? 'checked' : ''} onchange="S.sheet.rows[${i}].on=this.checked;render()"></td>
       <td>${txt(i, '職員名')}${r.dup ? '<div class="muted" style="font-size:11px">登録済み</div>' : ''}</td>
-      <td>${jobSelect(`onchange="S.sheet.rows[${i}].職種名=this.value;S.sheet.rows[${i}].配置区分=placeOfJob(this.value);render()"`, rows[i].職種名)}</td><td>${sel(i, '配置区分', P)}</td><td>${txt(i, '担当クラス')}</td><td>${sel(i, '雇用形態', ['常勤', 'パート'])}</td></tr>`).join('');
+      <td>${jobSelect(`onchange="S.sheet.rows[${i}].職種名=this.value;S.sheet.rows[${i}].配置区分=placeOfJob(this.value);render()"`, rows[i].職種名)}</td><td>${txt(i, '担当クラス')}</td><td>${sel(i, '雇用形態', ['常勤', 'パート'])}</td></tr>`).join('');
   return head + `
     <div class="rp-inline" style="margin-bottom:8px"><b>${rows.length}人</b><span>（新しい人 ${rows.filter(r => !r.dup).length}人・登録済み ${rows.filter(r => r.dup).length}人）</span><span class="muted">${esc(sh.files.join('、'))}</span><span class="sh-spacer"></span>
       <button class="btn btn-ghost btn-sm" onclick="S.sheet.rows=null;render()">読み直す</button></div>
-    <div class="note" style="margin-bottom:8px">職種はCSVの役職などから推測しています（クラス担任・統括・初任者などは保育士）。職種を変えると配置区分も合わせて変わります。違うところは直してください。すでに登録されている名前はチェックを外しています。権限は「職員」、PINは未設定で登録されます（あとで職員ごとに設定）。</div>
-    <div class="tbl-wrap" style="max-height:52vh"><table class="rp-tbl sc-tbl"><thead><tr><th></th><th>職員名</th><th>職種名</th><th>配置区分</th><th>担当クラス</th><th>雇用形態</th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="note" style="margin-bottom:8px">職種はCSVの役職などから推測しています（クラス担任・統括・初任者などは保育士）。配置基準での数え方は職種から自動で決まります（保育補助・調理などは数えません）。加算に入る人は、登録後に職員の編集画面で加算を選んでください。違うところは直してください。すでに登録されている名前はチェックを外しています。権限は「職員」、PINは未設定で登録されます（あとで職員ごとに設定）。</div>
+    <div class="tbl-wrap" style="max-height:52vh"><table class="rp-tbl sc-tbl"><thead><tr><th></th><th>職員名</th><th>職種</th><th>担当クラス</th><th>雇用形態</th></tr></thead><tbody>${body}</tbody></table></div>
     <button class="btn btn-green btn-block" style="margin-top:12px" id="scSave" onclick="staffCSVSave()" ${n ? '' : 'disabled'}><i class="ti ti-check"></i>${n}人を登録する</button>`;
 }
 async function staffCSVSave() {
@@ -859,6 +859,20 @@ function kasanChips(cur, onclickOf) {
 function staffKasanToggle(btn, i) {
   const k = btn.textContent, a = S.sheet.kasan; const j = a.indexOf(k);
   j < 0 ? a.push(k) : a.splice(j, 1); btn.classList.toggle('on', j < 0);
+  staffPlaceUpdate();
+}
+// 配置基準での数え方：加算に入る人は数えない。ほかは職種から
+function staffPlaceNow(job) { return S.sheet && S.sheet.kasan && S.sheet.kasan.length ? '加算職員' : placeOfJob(job); }
+function placeLabel(p) {
+  return { 保育士: '保育士として数える', みなし保育士: '保育士とみなして数える', 子育て支援員: '保育従事者（子育て支援員）として数える', 加算職員: '数えない（加算に入る職員）' }[p] || '数えない';
+}
+function staffPlaceUpdate() {
+  const el = document.getElementById('placeLabel'), j = document.getElementById('f_job');
+  if (el && j) el.textContent = placeLabel(staffPlaceNow(j.value));
+}
+function staffPlaceText(s) {
+  const k = (((S.boot.conds || {})[s.id] || {}).加算 || []).length;
+  return k ? '加算（配置に数えない）' : ['保育士', 'みなし保育士', '子育て支援員'].includes(s.配置区分) ? s.配置区分 : '配置に数えない';
 }
 function openStaffSheet(id) {
   const s = id ? (S.boot.staff || []).find(x => x.id === id) : null;
@@ -876,10 +890,11 @@ function staffSheetHTML() {
   return `<div class="sheet-h"><h3>${s.id ? '職員の編集' : '職員の追加'}</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
     <div class="field"><label>職員名</label><input class="input" id="f_name" value="${esc(s.職員名)}" maxlength="30"></div>
     <div class="grid2">
-      <div class="field"><label>職種</label>${jobSelect(`id="f_job" onchange="const p=document.getElementById('f_place');if(p)p.value=placeOfJob(this.value)"`, s.職種名 || '保育士')}</div>
-      <div class="field"><label>配置区分</label>${sel('f_place', C.PLACEMENTS, s.配置区分)}</div>
+      <div class="field"><label>職種</label>${jobSelect(`id="f_job" onchange="staffPlaceUpdate()"`, s.職種名 || '保育士')}</div>
+      <div class="field"><label>配置基準での数え方（職種と加算から自動）</label><div class="place-label" id="placeLabel">${esc(placeLabel(staffPlaceNow(s.職種名 || '保育士')))}</div></div>
     </div>
-    <div class="field"><label>加算（児童育成協会・あてはまるものをすべて）</label>${kasanChips(S.sheet.kasan, (i) => `staffKasanToggle(this, ${i})`)}</div>
+    <div class="field kasan-field"><label>加算（あてはまるものをすべて）</label>${kasanChips(S.sheet.kasan, (i) => `staffKasanToggle(this, ${i})`)}
+      <div class="note" style="margin-top:4px"><b>加算に入る職員は、配置基準の人数に数えません。</b>シフト表の判定・自動作成でも、保育従事者として数えずに組みます。</div></div>
     <div class="grid2">
       <div class="field"><label>担当クラス</label><input class="input" id="f_class" value="${esc(s.担当クラス)}" placeholder="例：0歳、4・5歳、フリー"></div>
       <div class="field"><label>雇用形態</label>${sel('f_emp', ['常勤', 'パート'], s.雇用形態)}</div>
@@ -887,7 +902,7 @@ function staffSheetHTML() {
       <div class="field"><label>並び順</label><input class="input" id="f_order" type="number" inputmode="numeric" value="${esc(s.並び順)}"></div>
     </div>
     ${s.id ? '' : `<div class="field"><label>最初のPIN（4〜8桁の数字・あとで本人が変更できます）</label><input class="input" id="f_pin" inputmode="numeric" maxlength="8" placeholder="空欄ならログインできません（あとで設定可）"></div>`}
-    <div class="note" style="margin-bottom:12px">配置区分：保育士／みなし保育士（看護師・准看護師で保育士として数える人）／子育て支援員／加算職員（看護師（加算）など、配置に数えない人）／その他（調理・事務など）。<br>権限：「作成者」は希望一覧・職員・設定を操作できます。</div>
+    <div class="note" style="margin-bottom:12px">配置基準での数え方：保育士は保育士、看護師・准看護師・みなし保育士は保育士とみなして数え、子育て支援員は保育従事者として数えます。保育補助・栄養士・調理師・調理補助・事務員・園長と、加算に入る職員は数えません。<br>権限：「作成者」は希望一覧・職員・設定を操作できます。</div>
     <button class="btn btn-green btn-block" id="staffSave" onclick="saveStaffForm()"><i class="ti ti-check"></i>保存</button>
     ${s.id ? `<div class="btn-row" style="margin-top:10px">
       <button class="btn btn-ghost" style="flex:1" onclick="openCondSheet('${esc(s.id)}')"><i class="ti ti-list-check"></i>個人条件</button>
@@ -900,7 +915,7 @@ async function saveStaffForm() {
   const s = S.sheet.s;
   const v = id => ($('#' + id) || {}).value;
   const body = {
-    id: s.id || undefined, 園: s.園 || S.garden, 職員名: (v('f_name') || '').trim(), 職種名: v('f_job'), 配置区分: v('f_place'),
+    id: s.id || undefined, 園: s.園 || S.garden, 職員名: (v('f_name') || '').trim(), 職種名: v('f_job'), 配置区分: staffPlaceNow(v('f_job')),
     担当クラス: v('f_class'), 雇用形態: v('f_emp'), 権限: v('f_role'), 並び順: v('f_order'),
   };
   if (!s.id) body.初期PIN = (v('f_pin') || '').trim();

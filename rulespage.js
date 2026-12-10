@@ -133,7 +133,7 @@ function personalHTML(pats) {
     const memo = (c.メモ || '').trim();
     const dash = '<span class="muted">—</span>';
     return `<tr>
-      <td class="pc-name"><b>${esc(st.職員名)}</b><div class="muted">${esc([st.配置区分, st.雇用形態].filter(Boolean).join('・'))}</div></td>
+      <td class="pc-name"><b>${esc(st.職員名)}</b><div class="muted">${esc([staffPlaceText(st), st.雇用形態].filter(Boolean).join('・'))}</div></td>
       <td><select class="input" onchange="rpCondRun(${i},this.value)">${condRunOptions(c)}</select></td>
       <td><select class="input" onchange="rpCondSat(${i},this.value)">${condSatOptions(c)}</select></td>
       <td class="pc-memo" title="${esc((c.加算 || []).join('、'))}">${(c.加算 || []).length ? esc(c.加算.join('・')) : dash}</td>
