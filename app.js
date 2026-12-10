@@ -350,9 +350,15 @@ function requestBodyHTML() {
   const isProxy = R.staffId && R.staffId !== S.boot.me.id;
 
   let info = '';
+  // 作成者には入力できても、職員はまだ入力できない月であることを知らせる
+  if (isCreator() && m.状態 !== '希望受付中') info += `<div class="alert alert-warn"><i class="ti ti-info-circle"></i><div>この月は「${esc(m.状態 || '準備中')}」なので、<b>職員は希望を入力できません</b>。職員に入力してもらうときは、設定タブの「月の設定」で状態を「希望受付中」にしてください。</div></div>`;
   if (isProxy) info += `<div class="alert alert-warn"><i class="ti ti-user-edit"></i><div><b>${esc(d.staff.職員名)}</b> さんの希望を代理入力しています。</div></div>`;
   if (!editable) {
-    info += `<div class="alert alert-info"><i class="ti ti-lock"></i><div>${m.状態 === '希望受付中' ? '締切を過ぎたため' : `この月は「${esc(m.状態)}」のため`}、希望の変更はできません。変更したいときは主任・園長に相談してください。</div></div>`;
+    const why = !m.状態 || m.状態 === '準備中'
+      ? 'この月は、まだ希望の受付が始まっていません。受付が始まると入力できます。'
+      : m.状態 === '希望受付中' ? '締切を過ぎたため、希望の変更はできません。変更したいときは主任・園長に相談してください。'
+      : `この月は「${esc(m.状態)}」のため、希望の変更はできません。変更したいときは主任・園長に相談してください。`;
+    info += `<div class="alert alert-warn"><i class="ti ti-lock"></i><div>${why}</div></div>`;
   } else if (m.希望締切) {
     info += `<div class="alert alert-info"><i class="ti ti-clock"></i><div>締切：<b>${fmtMD(m.希望締切)}（${WD[weekday(m.希望締切)]}）</b>まで</div></div>`;
   }
