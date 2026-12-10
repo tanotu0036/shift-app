@@ -6,13 +6,15 @@
 //
 //  使い方（初回）:
 //   1. 新しいスプレッドシートを作り、拡張機能 → Apps Script にこのファイルを貼る
-//   2. 下の SHEET_ID を書き換える
+//   2. （書き換え不要）スプレッドシートから開いたApps Scriptなら、そのシートを自動で使う
+//      別のシートを使うときだけ、下の SHEET_ID にIDを入れる
 //   3. エディタで setupSheets を実行（シートが作られる）
 //   4. FIRST_ADMIN を書き換えて createFirstAdmin を実行（最初の管理者ができる）
 //   5. デプロイ → 新しいデプロイ → ウェブアプリ（実行: 自分 / アクセス: 全員）
 // ============================================================
 
-const SHEET_ID = 'ここにスプレッドシートIDを入れる';
+// 空のままでよい（コードを貼り直してもIDを入れ直さなくて済むように）
+const SHEET_ID = '';
 
 const GARDENS = ['西新', '原', 'たの津', 'ちくし野'];
 
@@ -110,7 +112,14 @@ function json(obj) {
 //    日付・年月・id が自動で日付や数値に化けない
 // ============================================================
 let _ss = null;
-function ss() { return _ss || (_ss = SpreadsheetApp.openById(SHEET_ID)); }
+function ss() {
+  if (_ss) return _ss;
+  const id = (SHEET_ID && !/ここに/.test(SHEET_ID)) ? SHEET_ID
+    : PropertiesService.getScriptProperties().getProperty('SHEET_ID');
+  _ss = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+  if (!_ss) throw new Error('スプレッドシートが見つかりません。スプレッドシートの「拡張機能 → Apps Script」から開いたプロジェクトに貼るか、SHEET_ID を入れてください');
+  return _ss;
+}
 function sh(name) {
   let s = ss().getSheetByName(name);
   if (!s) s = createSheet(name);  // 新しく増えたシートは自動で作る
