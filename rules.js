@@ -26,7 +26,7 @@ const ShiftRules = (() => {
     休憩: { 対象時間: 6, 長さ: 60, 除外: 60 },
     連勤上限: 5,
     番の組み方: [],            // 早番・遅番以外の番を、優先順に何人ずつ入れるか [{番, 人数, 優先, 曜日:'毎日'|'平日'|'土曜'}]
-    休みの前後: { 前日早く: false, 翌日遅く: false },   // 休みの前日は早い番、休みの次の日は遅い番
+    休みの前後: { 平日: { 前日早く: false, 翌日遅く: false }, 土曜: { 前日早く: false, 翌日遅く: false } },   // 休みの前日は早い番、休みの次の日は遅い番（平日・土曜別）
     細かいルール: [],         // 定型ルール（番の人数・時間帯の人数・同時に休まない・番の回数）
     ルールメモ: '',            // 自由記述のルール（シフト表の上に表示して確認に使う）
     児童: [
@@ -74,6 +74,18 @@ const ShiftRules = (() => {
   function mergeRules(r) {
     const out = clone(DEFAULT_RULES);
     if (!r) return out;
+    r = clone(r);
+    // 以前の形（平日・土曜共通）を、平日・土曜別に直す
+    const ba = r.休みの前後;
+    if (ba && !ba.平日 && ('前日早く' in ba || '翌日遅く' in ba)) {
+      const t = { 前日早く: !!ba.前日早く, 翌日遅く: !!ba.翌日遅く };
+      r.休みの前後 = { 平日: clone(t), 土曜: clone(t) };
+    }
+    if (Array.isArray(r.番の組み方) && r.番の組み方.some(x => !x.曜日 || x.曜日 === '毎日')) {
+      const l = [];
+      r.番の組み方.forEach(x => { if (!x.曜日 || x.曜日 === '毎日') { l.push(Object.assign({}, x, { 曜日: '平日' })); l.push(Object.assign({}, x, { 曜日: '土曜' })); } else l.push(x); });
+      r.番の組み方 = l;
+    }
     Object.keys(r).forEach(k => {
       if (r[k] && typeof r[k] === 'object' && !Array.isArray(r[k]) && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) {
         out[k] = Object.assign(out[k], r[k]);
@@ -687,9 +699,10 @@ const ShiftRules = (() => {
     const eInfo = patMap[earlySym] ? cellInfo({ 記号: earlySym }, patMap) : null;
     // 休みの前日・次の日（設定がオンのときだけ）
     const ba = rules.休みの前後 || {};
+    const baOf = day => ba[day.sat ? '土曜' : '平日'] || ba;   // 以前の形（平日・土曜共通）にも対応
     let prefOn = true;
-    const preOff = (st, day) => prefOn && !!ba.前日早く && day.d < days.length && isOffLike(kindAt(st.id, days[day.d].ds));
-    const postOff = (st, day) => prefOn && !!ba.翌日遅く && day.d >= 2 && isOffLike(kindAt(st.id, days[day.d - 2].ds));
+    const preOff = (st, day) => prefOn && !!baOf(day).前日早く && day.d < days.length && isOffLike(kindAt(st.id, days[day.d].ds));
+    const postOff = (st, day) => prefOn && !!baOf(day).翌日遅く && day.d >= 2 && isOffLike(kindAt(st.id, days[day.d - 2].ds));
     // 早い番・遅い番からどれだけ離れているか（時間）。休みの前日は早く、次の日は遅く
     const workPats = ctx.patterns.filter(p => p.種別 === '勤務').map(p => cellInfo({ 記号: p.記号 }, patMap)).filter(i => i.start != null);
     const minStart = workPats.length ? Math.min(...workPats.map(i => i.start)) : 0;
@@ -751,7 +764,7 @@ const ShiftRules = (() => {
     function assignDay(day, quick) {
       prefOn = true;
       assignDayCore(day, quick);
-      if (quick || !(ba.前日早く || ba.翌日遅く) || !day.open) return;
+      if (quick || !(baOf(day).前日早く || baOf(day).翌日遅く) || !day.open) return;
       const b1 = dayBad(day);
       if (b1 < 50) return;
       const snap = {}; staff.forEach(st => { snap[st.id] = out[st.id][day.ds] ? clone(out[st.id][day.ds]) : null; });

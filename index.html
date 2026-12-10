@@ -272,9 +272,12 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .req{color:var(--rd)}
 .rp .bad{color:var(--rd);font-weight:700}
 .rp-h5{font-size:13px;font-weight:700;color:var(--tx2);margin:12px 0 6px}
-.combo-cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px 24px}
+.combo-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px 24px}
+.combo-col{border:0.5px solid var(--br);border-radius:var(--r);padding:10px 12px;background:var(--bg2)}
+.combo-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:14px}
+.combo-col .rp-h5{margin-top:10px}
 .combo-sum{margin-top:8px;font-size:13px;background:var(--gr-l);border-radius:var(--r-sm);padding:6px 10px}
-.ba-opt{display:block;border:1px solid var(--br2);border-radius:var(--r);padding:8px 10px;margin-bottom:6px;font-size:13px;line-height:1.5;background:var(--bg2);cursor:pointer}
+.ba-opt{display:block;background:var(--bg) !important;border:1px solid var(--br2);border-radius:var(--r);padding:8px 10px;margin-bottom:6px;font-size:13px;line-height:1.5;background:var(--bg2);cursor:pointer}
 .age-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
 .age-opt{border:1px solid var(--br2);border-radius:var(--r);padding:8px 10px;cursor:pointer;font-size:13px;line-height:1.5;background:var(--bg2)}
 .age-opt.on{border:2px solid var(--gr);background:var(--gr-l)}
@@ -341,11 +344,11 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=13"></script>
-<script src="mock.js?v=13"></script>
-<script src="api.js?v=13"></script>
-<script src="app.js?v=13"></script>
-<script src="shift.js?v=13"></script>
-<script src="rulespage.js?v=13"></script>
+<script src="rules.js?v=14"></script>
+<script src="mock.js?v=14"></script>
+<script src="api.js?v=14"></script>
+<script src="app.js?v=14"></script>
+<script src="shift.js?v=14"></script>
+<script src="rulespage.js?v=14"></script>
 </body>
 </html>
