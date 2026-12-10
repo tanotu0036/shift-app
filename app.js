@@ -402,7 +402,7 @@ function requestBodyHTML() {
   return `${info}
     <div class="summary">
       <div class="sum-box"><div class="sum-n" style="color:var(--rd)">${offN}</div><div class="sum-l">休み希望</div></div>
-      <div class="sum-box"><div class="sum-n" style="color:var(--gr2)">${paidN}</div><div class="sum-l">有給希望</div></div>
+      <div class="sum-box"><div class="sum-n sum-paid" style="color:var(--gr2)">${paidN}</div><div class="sum-l">有給希望</div></div>
       <div class="sum-box"><div class="sum-n" style="color:var(--bl)">${halfN}</div><div class="sum-l">半休</div></div>
       ${spN ? `<div class="sum-box"><div class="sum-n" style="color:#9A4F2C">${spN}</div><div class="sum-l">夏季休暇</div></div>` : ''}
       ${m.公休数 ? `<div class="sum-box"><div class="sum-n">${esc(m.公休数)}</div><div class="sum-l">今月の公休数</div></div>` : ''}
@@ -1150,6 +1150,13 @@ async function deleteStaffForm() {
 function weekStart() { return localStorage.getItem('shift_week_start') === '1' ? 1 : 0; }
 function setWeekStart(v) { localStorage.setItem('shift_week_start', String(v)); render(); toast(v ? '月曜はじまりにしました' : '日曜はじまりにしました'); }
 
+// アプリの色（端末ごと）。'' = いつもの色（セージグリーン）、'tsumiki' = つみき（赤・青・黄）
+function appTheme() { return localStorage.getItem('shift_theme') || ''; }
+function setAppTheme(v) {
+  if (v) localStorage.setItem('shift_theme', v); else localStorage.removeItem('shift_theme');
+  document.documentElement.classList.toggle('theme-tsumiki', v === 'tsumiki');
+  render(); toast(v ? '「つみき」の色にしました' : 'いつもの色に戻しました');
+}
 function settingsHTML() {
   const me = S.boot.me;
   let html = `<div class="page-narrow">
@@ -1159,6 +1166,8 @@ function settingsHTML() {
       <div class="row tap" onclick="openPinSheet()"><div class="row-main"><div class="row-title">PINを変更する</div></div><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>
       <div class="row"><div class="row-main"><div class="row-title">カレンダーの週の始まり</div><div class="row-sub">この端末だけの設定です</div></div>
         <div class="seg">${[[0, '日曜'], [1, '月曜']].map(([v, l]) => `<button class="chip ${weekStart() === v ? 'on' : ''}" onclick="setWeekStart(${v})">${l}</button>`).join('')}</div></div>
+      <div class="row"><div class="row-main"><div class="row-title">アプリの色</div><div class="row-sub">この端末だけの設定です。いつでも戻せます</div></div>
+        <div class="seg">${[['', 'いつもの色'], ['tsumiki', 'つみき']].map(([v, l]) => `<button class="chip ${appTheme() === v ? 'on' : ''}" onclick="setAppTheme('${v}')">${l}</button>`).join('')}</div></div>
       <div class="row tap" onclick="doLogout()"><div class="row-main"><div class="row-title" style="color:var(--rd)">ログアウト</div></div><i class="ti ti-logout" style="color:var(--rd)"></i></div>
     </div>`;
 

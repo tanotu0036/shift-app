@@ -6,6 +6,7 @@
 <title>保育園 シフト</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+<script>if (localStorage.getItem('shift_theme') === 'tsumiki') document.documentElement.classList.add('theme-tsumiki');</script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
@@ -415,15 +416,43 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
   .sheet{border-radius:14px;max-width:460px}
   .cal-d{min-height:72px}
 }
+/* 色の切り替え「つみき」（設定タブ・端末ごと。html に theme-tsumiki） */
+html.theme-tsumiki{
+  --gr:#E85D5D;--gr2:#C94545;--gr-l:#FFECEC;--gr-b:#F29B9B;
+  --rd:#D9483B;--rd-l:#FFE9E6;--rd-b:#F29B9B;
+  --gd:#E0B220;--gd-l:#FFF4C2;
+  --bl:#2D6FB5;--bl-l:#E3F0FC;
+  --bg:#FFFDF7;--bg2:#FFFFFF;--bg3:#F3EFE3;
+  --tx:#333333;--tx2:#6B6B6B;--tx3:#A8A8A8;
+  --br:#E6E1D3;--br2:#D8D2C2;
+}
+html.theme-tsumiki .btn-primary{background:#2D6FB5;box-shadow:1px 2px 0 #1F5590}
+html.theme-tsumiki .nav-btn.active{color:#2D6FB5}
+html.theme-tsumiki .cal{gap:4px}
+html.theme-tsumiki .cal-h{background:#FCE38A;color:#333;border-radius:20px;margin:0 1px 2px}
+html.theme-tsumiki .cal-h.sat{background:#9FD0F5;color:#1F5590}
+html.theme-tsumiki .cal-h.sun{background:#F7A8A8;color:#8E2323}
+html.theme-tsumiki .cal-d{background:#fff;border:2px solid #E6E1D3;border-radius:8px}
+html.theme-tsumiki .cal-d.off{background:#FFD9D9;border-color:#F29B9B;opacity:1}
+html.theme-tsumiki .cal-d.sun .cal-n,html.theme-tsumiki .cal-d.hol .cal-n,html.theme-tsumiki .cal-hol{color:#B52E2E}
+html.theme-tsumiki .cal-d.blank{background:none;border:none}
+html.theme-tsumiki .cal-ev{background:#CDEFD9;color:#245C3B}
+html.theme-tsumiki .ld-list{border:2px solid #E6E1D3}
+html.theme-tsumiki .ld-row.closed{background:#FFD9D9}
+html.theme-tsumiki .ld-closed{color:#B52E2E}
+html.theme-tsumiki .ld-opt{border:2px solid #E6E1D3}
+html.theme-tsumiki .m-paid{background:#3E9B5F}
+html.theme-tsumiki .sum-paid{color:#2F7D4A !important}
+html.theme-tsumiki .tbl td.c-paid{color:#2F7D4A}
 </style>
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=50"></script>
-<script src="mock.js?v=50"></script>
-<script src="api.js?v=50"></script>
-<script src="app.js?v=50"></script>
-<script src="shift.js?v=50"></script>
-<script src="rulespage.js?v=50"></script>
+<script src="rules.js?v=51"></script>
+<script src="mock.js?v=51"></script>
+<script src="api.js?v=51"></script>
+<script src="app.js?v=51"></script>
+<script src="shift.js?v=51"></script>
+<script src="rulespage.js?v=51"></script>
 </body>
 </html>
