@@ -81,6 +81,7 @@ function shiftHTML() {
       <span class="dot-e">●</span>${nErr} <span class="dot-w">●</span>${nWarn} <i class="ti ti-chevron-${SH.showIssues ? 'up' : 'down'}"></i></button>
     <select class="input sh-state" onchange="changeMonthState(this.value)">${S.boot.constants.MONTH_STATES.map(s => `<option ${s === m.状態 ? 'selected' : ''}>${s}</option>`).join('')}</select>
     <span class="sh-spacer"></span>
+    <label class="sat-toggle" title="土曜日の列に色を付けるか（この端末に保存）"><input type="checkbox" ${satColorOn() ? 'checked' : ''} onchange="setSatColor(this.checked)">土曜の列に色</label>
     <button class="btn btn-ghost btn-sm" onclick="openRulesSheet()"><i class="ti ti-adjustments"></i>ルール</button>
     <button class="btn btn-ghost btn-sm" onclick="copyShiftForExcel()"><i class="ti ti-clipboard-copy"></i>Excel用コピー</button>
     <button class="btn btn-ghost btn-sm" onclick="downloadShiftCSV()"><i class="ti ti-download"></i>CSV</button>
@@ -171,7 +172,7 @@ function shiftTableHTML() {
     return `<span class="bad" style="cursor:pointer" onclick="openDayDetail('${day.ds}')">${short}</span>`;
   }, 'foot-judge');
 
-  return `<div class="tbl-wrap sh-wrap"><table class="tbl sh-tbl"><thead>${head}</thead><tbody>${rows}${foot.join('')}</tbody></table></div>`;
+  return `<div class="tbl-wrap sh-wrap"><table class="tbl sh-tbl ${satColorOn() ? '' : 'no-sat'}"><thead>${head}</thead><tbody>${rows}${foot.join('')}</tbody></table></div>`;
 }
 
 function round1(x) { return Math.round(x * 10) / 10; }
@@ -715,3 +716,7 @@ function ruleMemoHTML() {
       ${people.length ? `<div><div class="rule-memo-h">個人のルール</div>${people.map(x => `<div class="rule-memo-p"><b>${esc(x.s.職員名)}</b><div class="rule-memo-text">${esc(x.m)}</div></div>`).join('')}</div>` : ''}
     </div></details>`;
 }
+
+// 土曜日の列の色：付ける／付けない（端末ごとに保存。日付の見出しの色は残す）
+function satColorOn() { return localStorage.getItem('shift_sat_color') !== '0'; }
+function setSatColor(on) { localStorage.setItem('shift_sat_color', on ? '1' : '0'); render(); }
