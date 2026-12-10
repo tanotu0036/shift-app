@@ -650,7 +650,7 @@ function condRunOptions(c) {
   const key = condRunKey(c || {});
   const opts = [['', `ふつう（${g}連勤まで）`]];
   if (g < 6) opts.push(['h6', '6連勤もOK']);
-  opts.push(['s4', '連勤はできるだけ短く（4連勤以上はなるべく作らない）']);
+  opts.push(['s4', '連勤は避けたい']);
   if (key === 's5') opts.push(['s5', '5連勤以上はなるべく作らない（以前の設定）']);
   if (key && !opts.some(o => o[0] === key)) opts.push([key, `${key.slice(1)}連勤まで`]);
   return opts.map(([v, l]) => `<option value="${v}" ${v === key ? 'selected' : ''}>${l}</option>`).join('');
@@ -673,7 +673,7 @@ function condSatApply(c, key) {
 function condSatLabel(c) { const k = condSatKey(c); return k ? (SAT_OPTS.find(o => o[0] === k) || [])[1] : ''; }
 function condRunLabel(c) {
   const k = condRunKey(c);
-  return k === 's4' ? '連勤はできるだけ短く' : k === 's5' ? '5連勤以上はなるべく作らない' : k === 'h6' ? '6連勤もOK' : k ? k.slice(1) + '連勤まで' : '';
+  return k === 's4' ? '連勤は避けたい' : k === 's5' ? '5連勤以上はなるべく作らない' : k === 'h6' ? '6連勤もOK' : k ? k.slice(1) + '連勤まで' : '';
 }
 function readCondForm() {
   const c = S.sheet.c;

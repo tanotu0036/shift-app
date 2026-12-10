@@ -406,7 +406,7 @@ const ShiftRules = (() => {
         if (working) { if (run === 0) runStart = i; run++; } else run = 0;
         if (run === limit + 1) flag(sid, day.ds, 'warn', `${limit}連勤を超えています`);
         // 連勤の負担を減らしたい人：決めた日数から「注意」
-        if (soft && run >= soft && run <= limit) { softRuns.push(run); if (run === soft) flag(sid, day.ds, 'warn', `${run}連勤です（連勤を短くしたい人）`); }
+        if (soft && run >= soft && run <= limit) { softRuns.push(run); if (run === soft) flag(sid, day.ds, 'warn', `${run}連勤です（連勤は避けたい人）`); }
       });
       sum.work = days.length - sum.off;   // Excelと同じ：月の日数 − 休日数（有給は出勤に数える）
       const target = offTarget(ctx, sid, days);
@@ -420,7 +420,7 @@ const ShiftRules = (() => {
       if (sum.assigned > 0) {
         if (sum.off !== target) push('error', `休日数が${sum.off}日です（公休数${target}日）`);
         if (sum.empty) push('warn', `未入力の日が${sum.empty}日あります`);
-        if (soft && softRuns.length) push('warn', `${soft}連勤以上の日が${softRuns.length}日あります（連勤を短くしたい人）`);
+        if (soft && softRuns.length) push('warn', `${soft}連勤以上の日が${softRuns.length}日あります（連勤は避けたい人）`);
         if (c.月時間下限 && sum.hours < Number(c.月時間下限)) push('error', `労働時間${sum.hours}時間が下限（${c.月時間下限}時間）未満です`);
         if (c.月時間上限 && sum.hours > Number(c.月時間上限)) push('warn', `労働時間${sum.hours}時間が上限（${c.月時間上限}時間）を超えています`);
         if (sum.salary != null && c.月給与上限 && sum.salary > Number(c.月給与上限)) push('error', `給与目安${sum.salary.toLocaleString()}円が上限（${Number(c.月給与上限).toLocaleString()}円）を超えています`);
