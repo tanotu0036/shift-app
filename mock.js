@@ -162,6 +162,7 @@
         requests: db.requests.filter(r => r.職員id === t.id && r.年月 === p.month).map(({ 日付, 種別, 値 }) => ({ 日付, 種別, 値 })),
         comment: c ? c.コメント : '', submittedAt: c ? c.提出日時 : '', holidays: holidays(p.month),
         shifts: month && month.状態 === '確定' ? db.shifts.filter(x => x.職員id === t.id && x.年月 === p.month).map(({ 日付, 記号, 調整 }) => ({ 日付, 記号, 調整 })) : [],
+        events: Object.fromEntries(Object.entries(((db.rules || {})[t.園] || {}).行事 || {}).filter(([k, v]) => k.slice(0, 7) === p.month && v)),
       };
     },
     getShiftData(db, p, me) {

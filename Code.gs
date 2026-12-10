@@ -366,6 +366,15 @@ function resolveTarget(me, staffId) {
   return t;
 }
 
+// シフト表に入れた行事（その月の分だけ）
+function monthEvents(garden, ym) {
+  const rule = readAll(SH.RULE).find(r => r.id === garden);
+  const ev = ((rule ? parseJSON(rule.ルール, null) : null) || {}).行事 || {};
+  const out = {};
+  Object.keys(ev).forEach(k => { if (k.slice(0, 7) === ym && ev[k]) out[k] = ev[k]; });
+  return out;
+}
+
 function getMyRequests(me, p) {
   const target = resolveTarget(me, p.staffId);
   const ym = String(p.month);
@@ -386,6 +395,7 @@ function getMyRequests(me, p) {
     submittedAt: c ? c.提出日時 : '',
     holidays: getHolidays(ym),
     shifts,
+    events: monthEvents(target.園, ym),
   };
 }
 

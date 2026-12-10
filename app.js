@@ -356,6 +356,7 @@ function requestBodyHTML() {
   // カレンダー
   const first = weekday(dateStr(ym, 1));
   const ws = weekStart();
+  const evs = d.events || {};
   let cells = [0, 1, 2, 3, 4, 5, 6].map(k => (k + ws) % 7).map(i => `<div class="cal-h ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${WD[i]}</div>`).join('');
   for (let i = 0; i < (first - ws + 7) % 7; i++) cells += `<div class="cal-d blank"></div>`;
   const n = daysIn(ym);
@@ -367,6 +368,7 @@ function requestBodyHTML() {
     cells += `<div class="${cls}" ${editable ? `onclick="openDaySheet('${ds}')"` : ''}>
       <div class="cal-n">${day}</div>
       ${hol[ds] ? `<div class="cal-hol">${esc(hol[ds])}</div>` : ''}
+      ${evs[ds] ? `<div class="cal-ev">${String(evs[ds]).split('\n').filter(Boolean).map(esc).join('<br>')}</div>` : ''}
       ${fixed[ds] ? `<div class="fixed-shift">${esc(fixed[ds].記号)}${Number(fixed[ds].調整) ? (Number(fixed[ds].調整) > 0 ? '+' : '') + Number(fixed[ds].調整) : ''}</div>` : ''}
       ${mk ? `<div class="mark ${mk.cls}" title="${esc(mk.full)}">${esc(mk.text)}</div>` : ''}
     </div>`;
@@ -386,7 +388,8 @@ function requestBodyHTML() {
       ${spN ? `<div class="sum-box"><div class="sum-n" style="color:#9A4F2C">${spN}</div><div class="sum-l">夏季休暇</div></div>` : ''}
       ${m.公休数 ? `<div class="sum-box"><div class="sum-n">${esc(m.公休数)}</div><div class="sum-l">今月の公休数</div></div>` : ''}
     </div>
-    ${editable ? `<div class="muted" style="padding:0 12px 6px">日付をタップして希望を入れてください。</div>` : ''}
+    <div class="cal-bar"><span class="muted">${editable ? '日付をタップして希望を入れてください。' : ''}</span>
+      <span class="seg ws-seg">${[[0, '日曜'], [1, '月曜']].map(([v, l]) => `<button class="chip ${weekStart() === v ? 'on' : ''}" onclick="setWeekStart(${v})">${l}はじまり</button>`).join('')}</span></div>
     <div class="cal">${cells}</div>
     <div class="legend">
       <span><span class="mark m-off">×</span>休み希望</span><span><span class="mark m-paid">有</span>有給希望</span><span><span class="mark m-half">前半</span>午前半休</span><span><span class="mark m-half">後半</span>午後半休</span><span><span class="mark m-sp">夏</span>夏季休暇</span>
