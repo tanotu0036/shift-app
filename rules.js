@@ -370,6 +370,7 @@ const ShiftRules = (() => {
       const sum = { off: 0, work: 0, sat: 0, paid: 0, special: 0, half: 0, perPat: {}, late: 0, hours: 0, empty: 0, assigned: 0, salary: null, fte: null };
       let run = 0, runStart = null;
       const limit = Number(c.連勤上限) || Number(rules.連勤上限) || 99;
+      const soft = Number(c.連勤配慮) || 0, softRuns = [];
       const allowed = allowedPatterns(ctx, sid, ctx.patterns).map(p => p.記号);
       const restrictPats = Array.isArray(c.入れる番) && c.入れる番.length;
       days.forEach((day, i) => {
@@ -404,6 +405,8 @@ const ShiftRules = (() => {
         const working = info.kind === 'work' || info.kind === 'half';
         if (working) { if (run === 0) runStart = i; run++; } else run = 0;
         if (run === limit + 1) flag(sid, day.ds, 'warn', `${limit}連勤を超えています`);
+        // 連勤の負担を減らしたい人：決めた日数から「注意」
+        if (soft && run >= soft && run <= limit) { softRuns.push(run); if (run === soft) flag(sid, day.ds, 'warn', `${run}連勤です（連勤は少なめにしたい人）`); }
       });
       sum.work = days.length - sum.off;   // Excelと同じ：月の日数 − 休日数（有給は出勤に数える）
       const target = offTarget(ctx, sid, days);
@@ -417,6 +420,7 @@ const ShiftRules = (() => {
       if (sum.assigned > 0) {
         if (sum.off !== target) push('error', `休日数が${sum.off}日です（公休数${target}日）`);
         if (sum.empty) push('warn', `未入力の日が${sum.empty}日あります`);
+        if (soft && softRuns.length) push('warn', `${soft}連勤以上の日が${softRuns.length}日あります（連勤は少なめにしたい人）`);
         if (c.月時間下限 && sum.hours < Number(c.月時間下限)) push('error', `労働時間${sum.hours}時間が下限（${c.月時間下限}時間）未満です`);
         if (c.月時間上限 && sum.hours > Number(c.月時間上限)) push('warn', `労働時間${sum.hours}時間が上限（${c.月時間上限}時間）を超えています`);
         if (sum.salary != null && c.月給与上限 && sum.salary > Number(c.月給与上限)) push('error', `給与目安${sum.salary.toLocaleString()}円が上限（${Number(c.月給与上限).toLocaleString()}円）を超えています`);
@@ -642,6 +646,24 @@ const ShiftRules = (() => {
     const isOffLike = k => isHoliday(k) || k === 'paid' || k === 'special';
     const limitOf = sid => Number(condOf(ctx, sid).連勤上限) || Number(rules.連勤上限) || 99;
 
+    // 連勤の負担を減らしたい人：長い連勤から順に、公休で区切る（決めた日数以上の連勤をなるべく作らない）
+    staff.forEach(st => {
+      const soft = Number(condOf(ctx, st.id).連勤配慮) || 0;
+      if (!soft) return;
+      let guard = 0;
+      while (extra[st.id] > 0 && guard++ < 40) {
+        let run = [], longest = [];
+        days.forEach(day => {
+          if (isOffLike(kindAt(st.id, day.ds)) || !day.open) { run = []; return; }
+          run.push(day); if (run.length > longest.length) longest = run.slice();
+        });
+        if (longest.length < soft) break;
+        const cand = longest.filter(day => isEmpty(st.id, day.ds) && day.open);
+        if (!cand.length) break;
+        cand.sort((a, b) => (dayScore(st, b) + runAround(st.id, b) * 2) - (dayScore(st, a) + runAround(st.id, a) * 2));
+        set(st.id, cand[0].ds, S_OFF); autoOff[st.id][cand[0].ds] = true; extra[st.id]--;
+      }
+    });
     // 連勤上限を超える並びを先に切る
     staff.forEach(st => {
       let guard = 0;
@@ -656,7 +678,8 @@ const ShiftRules = (() => {
         if (!found) break;
         const cand = found.filter(day => isEmpty(st.id, day.ds) && day.open);
         if (!cand.length) break;
-        cand.sort((a, b) => dayScore(st, b) - dayScore(st, a));
+        const w = Number(condOf(ctx, st.id).連勤配慮) ? 2 : 0;   // 連勤を少なめにしたい人は、連勤の真ん中で区切る
+        cand.sort((a, b) => (dayScore(st, b) + runAround(st.id, b) * w) - (dayScore(st, a) + runAround(st.id, a) * w));
         set(st.id, cand[0].ds, S_OFF); autoOff[st.id][cand[0].ds] = true; extra[st.id]--;
       }
     });
@@ -916,7 +939,8 @@ const ShiftRules = (() => {
         const donors = openDays.filter(E => E.ds !== D.ds && bad[E.ds] < 50).sort((a, b) => bad[a.ds] - bad[b.ds]).slice(0, 10);
         const offStaff = staff.filter(st => category(st) && autoOff[st.id][D.ds]);
         for (const st of offStaff) {
-          const runBefore = Math.max(maxRun(st.id), limitOf(st.id));
+          // 連勤を少なめにしたい人は、今より長い連勤を作らない
+          const runBefore = Number(condOf(ctx, st.id).連勤配慮) ? maxRun(st.id) : Math.max(maxRun(st.id), limitOf(st.id));
           for (const E of donors) {
             if (base[st.id][E.ds] || kindAt(st.id, E.ds) !== 'work') continue;
             const sD = snapDays(D.ds), sE = snapDays(E.ds), sc = clone(cnt);

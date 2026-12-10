@@ -527,7 +527,7 @@ function genSheetHTML() {
     <div class="note" style="margin-bottom:12px">次の順番で作ります。
       <ol style="margin:6px 0 0 18px">
         <li>休み希望（×）・有給希望（有）・休園日・固定休を入れる</li>
-        <li>公休数に合わせて休みを割り振る（連勤上限を超えないように、余裕のある日・土曜を優先）</li>
+        <li>公休数に合わせて休みを割り振る（連勤上限を超えないように。連勤を少なめにしたい人は長い連勤から区切る。余裕のある日・土曜を優先）</li>
         <li>番の希望・決まった番の人を入れる</li>
         <li>早番・最終の番に、人数と保育士1名以上を入れる（回数が偏らないように）</li>
         <li>残りの人を、人が足りない時間帯を埋める番に入れる</li>
@@ -617,8 +617,8 @@ function condSheetHTML() {
       <div class="chips">${pats.map((p, i) => `<button class="chip ${c.入れる番.includes(p.記号) ? 'on' : ''}" onclick="condTogglePat(${i})">${esc(p.記号)}</button>`).join('')}</div>
       <div class="note" style="margin-top:4px">例：調理は「3」だけ、短時間パートは「6(6h)」だけ、遅番ができない人は7・8・9をはずす。</div></div>
     <div class="grid2">
-      <div class="field"><label>6連勤</label>
-        <select class="input" onchange="condEdit(()=>{S.sheet.c.連勤上限=this.value===''?'':Number(this.value)})">${condRunOptions(c.連勤上限)}</select></div>
+      <div class="field"><label>連勤</label>
+        <select class="input" onchange="condEdit(()=>condRunApply(S.sheet.c,this.value))">${condRunOptions(c)}</select></div>
       <div class="field"><label>土曜出勤</label>
         <div class="seg">${[['あり', false], ['なし（土曜は休み）', true]].map(([l, off]) => `<button class="chip ${c.固定休.includes(6) === off ? 'on' : ''}" onclick="condEdit(()=>{const a=S.sheet.c.固定休;const k=a.indexOf(6);if(${off}&&k<0)a.push(6);if(!${off}&&k>=0)a.splice(k,1)})">${l}</button>`).join('')}</div></div>
     </div>
@@ -637,12 +637,31 @@ function condSheetHTML() {
       <div class="note" style="margin-top:4px">シフト表で名前の横に <i class="ti ti-notes"></i> が付き、その人のマスを選ぶと表示されます（自動のチェックはしません）。</div></div>
     <button class="btn btn-green btn-block" id="condSave" onclick="saveCondForm()"><i class="ti ti-check"></i>保存</button>`;
 }
-// 6連勤のあり・なし（＝この人の連勤の上限）の選択肢
-function condRunOptions(cur) {
+// 連勤の選び方。長い連勤ほど負担が大きいので「上限」だけでなく「なるべく作らない」を選べる
+//   連勤上限：これを超えたらエラー（6＝6連勤もOK）／連勤配慮：この日数以上の連勤をなるべく作らない（自動作成で公休を入れて区切る・超えたら注意）
+function condRunKey(c) {
+  if (Number(c.連勤配慮) === 4) return 's4';
+  if (Number(c.連勤配慮) === 5) return 's5';
+  if (c.連勤上限 !== '' && c.連勤上限 != null) return 'h' + Number(c.連勤上限);
+  return '';
+}
+function condRunOptions(c) {
   const g = Number(((typeof RP !== 'undefined' && RP.r) || S.boot.rules || {}).連勤上限) || 5;
-  const opts = [['', `全体のルールどおり（${g}連勤まで）`], [6, '6連勤あり（6連勤まで）'], [5, '6連勤なし（5連勤まで）']];
-  if (cur !== '' && cur != null && ![5, 6].includes(Number(cur))) opts.push([Number(cur), `${cur}連勤まで`]);
-  return opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(cur == null ? '' : cur) ? 'selected' : ''}>${l}</option>`).join('');
+  const key = condRunKey(c || {});
+  const opts = [['', `全体のルールどおり（${g}連勤まで）`]];
+  if (g < 6) opts.push(['h6', '6連勤もOK']);
+  opts.push(['s5', '連勤は少なめに（5連勤以上はなるべく作らない）'], ['s4', '連勤はできるだけ短く（4連勤以上はなるべく作らない）']);
+  if (key && !opts.some(o => o[0] === key)) opts.push([key, `${key.slice(1)}連勤まで`]);
+  return opts.map(([v, l]) => `<option value="${v}" ${v === key ? 'selected' : ''}>${l}</option>`).join('');
+}
+function condRunApply(c, key) {
+  delete c.連勤上限; delete c.連勤配慮;
+  if (key[0] === 'h') c.連勤上限 = Number(key.slice(1));
+  if (key[0] === 's') c.連勤配慮 = Number(key.slice(1));
+}
+function condRunLabel(c) {
+  const k = condRunKey(c);
+  return k === 's4' ? '連勤はできるだけ短く' : k === 's5' ? '連勤は少なめに' : k === 'h6' ? '6連勤もOK' : k ? k.slice(1) + '連勤まで' : '';
 }
 function readCondForm() {
   const c = S.sheet.c;

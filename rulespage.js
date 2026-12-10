@@ -134,7 +134,7 @@ function personalHTML(pats) {
     const dash = '<span class="muted">—</span>';
     return `<tr>
       <td class="pc-name"><b>${esc(st.職員名)}</b><div class="muted">${esc([st.配置区分, st.雇用形態].filter(Boolean).join('・'))}</div></td>
-      <td><select class="input" onchange="rpCondSet(${i},'連勤上限',this.value===''?'':Number(this.value))">${condRunOptions(c.連勤上限)}</select></td>
+      <td><select class="input" onchange="rpCondRun(${i},this.value)">${condRunOptions(c)}</select></td>
       <td><select class="input" onchange="rpCondSat(${i},this.value==='off')"><option value="on" ${satOff ? '' : 'selected'}>あり</option><option value="off" ${satOff ? 'selected' : ''}>なし（休み）</option></select></td>
       <td>${c.入れる番.length ? esc(c.入れる番.join('・')) : '<span class="muted">すべて</span>'}</td>
       <td>${fx.length ? fx.map(d => WDs[d]).join('・') : dash}</td>
@@ -145,8 +145,8 @@ function personalHTML(pats) {
       <td><button class="btn btn-ghost btn-sm" onclick="openCondSheet('${esc(st.id)}')"><i class="ti ti-pencil"></i>くわしく</button></td></tr>`;
   }).join('');
   return `<div class="rp-card"><h4><i class="ti ti-users"></i>職員ごとの設定（${staff.length}人）</h4>
-    <div class="note" style="margin-bottom:8px">「6連勤」「土曜出勤」はこの表で変えられます（すぐ保存）。入れる番・固定休・時間・給与・この人のルールは「くわしく」から変えます。</div>
-    <div class="tbl-wrap"><table class="rp-tbl pc-tbl"><thead><tr><th>職員</th><th>6連勤</th><th>土曜出勤</th><th>入れる番</th><th>固定休</th><th>公休数</th><th>月の労働時間</th><th>給与の上限</th><th>この人のルール</th><th></th></tr></thead>
+    <div class="note" style="margin-bottom:8px">「連勤」「土曜出勤」はこの表で変えられます（すぐ保存）。入れる番・固定休・時間・給与・この人のルールは「くわしく」から変えます。</div>
+    <div class="tbl-wrap"><table class="rp-tbl pc-tbl"><thead><tr><th>職員</th><th>連勤</th><th>土曜出勤</th><th>入れる番</th><th>固定休</th><th>公休数</th><th>月の労働時間</th><th>給与の上限</th><th>この人のルール</th><th></th></tr></thead>
     <tbody>${rows || '<tr><td colspan="10" class="muted">職員がいません</td></tr>'}</tbody></table></div></div>`;
 }
 async function rpCondSave(i, fn) {
@@ -165,6 +165,7 @@ async function rpCondSave(i, fn) {
   render();
 }
 function rpCondSet(i, key, val) { return rpCondSave(i, c => { c[key] = val; }); }
+function rpCondRun(i, key) { return rpCondSave(i, c => condRunApply(c, key)); }
 function rpCondSat(i, off) {
   return rpCondSave(i, c => { const k = c.固定休.indexOf(6); if (off && k < 0) c.固定休.push(6); if (!off && k >= 0) c.固定休.splice(k, 1); });
 }
