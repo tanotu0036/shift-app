@@ -81,6 +81,7 @@ function shiftHTML() {
       <span class="dot-e">●</span>${nErr} <span class="dot-w">●</span>${nWarn} <i class="ti ti-chevron-${SH.showIssues ? 'up' : 'down'}"></i></button>
     <select class="input sh-state" onchange="changeMonthState(this.value)">${S.boot.constants.MONTH_STATES.map(s => `<option ${s === m.状態 ? 'selected' : ''}>${s}</option>`).join('')}</select>
     <span class="sh-spacer"></span>
+    <label class="sat-toggle" title="クラスが変わる行の境に自動で太い線を引くか（この端末に保存）"><input type="checkbox" ${clsLineOn() ? 'checked' : ''} onchange="setClsLine(this.checked)">クラスの境に太線</label>
     <label class="sat-toggle" title="土曜日の列に色を付けるか（この端末に保存）"><input type="checkbox" ${satColorOn() ? 'checked' : ''} onchange="setSatColor(this.checked)">土曜の列に色</label>
     <button class="btn btn-ghost btn-sm" onclick="openRulesSheet()"><i class="ti ti-adjustments"></i>ルール</button>
     <button class="btn btn-ghost btn-sm" onclick="copyShiftForExcel()"><i class="ti ti-clipboard-copy"></i>Excel用コピー</button>
@@ -123,7 +124,11 @@ function shiftTableHTML() {
   // クラスが変わる境目（次の人とクラスがちがう行）に太い線を引く
   const clsKey = st => { const c = (st && st.担当クラス) || ''; return guessClass(c) || c; };
   const rows = d.staff.map((st, si) => {
-    const clsEnd = si < d.staff.length - 1 && clsKey(st) !== clsKey(d.staff[si + 1]);
+    const clsEnd = clsLineOn() && si < d.staff.length - 1 && clsKey(st) !== clsKey(d.staff[si + 1]);
+    // 自分で引いた横線がある所は、クラスの境の自動の太線を細くして、引いた線を優先する
+    const bmap = borderMap(), nextId = si < d.staff.length - 1 ? d.staff[si + 1].id : '';
+    const ownBottom = key => !!((bmap[st.id + '|' + key] || {}).b || (nextId && (bmap[nextId + '|' + key] || {}).t));
+    const thinBottom = key => clsEnd && ownBottom(key) ? 'border-bottom:1px solid rgba(70,60,45,.2);' : '';
     const sum = ev.staffSum[st.id];
     const cm = (d.comments || []).find(c => c.職員id === st.id);
     let tds = '';
@@ -137,7 +142,7 @@ function shiftTableHTML() {
       const reqTitle = r ? (r.種別 === '番希望' ? r.値 + '番希望' : r.種別 === '時間希望' ? '時間希望：' + r.値 : r.種別) : '';
       const title = [reqTitle, ...flags.map(f => f.msg)].filter(Boolean).join('\n');
       const ghost = !c && r ? `<span class="ghost">${esc(r.種別 === '休み希望' ? symOfType('×') : r.種別 === '有給希望' ? symOfType('有') : r.種別 === '番希望' ? r.値 : '時')}</span>` : '';
-      tds += `<td class="cell ${dcls(day)} ${cellKindClass(info)} ${fl} ${sel}" title="${esc(title)}" data-k="${st.id}|${day.ds}" onclick="selCell('${st.id}','${day.ds}',event)" onmousedown="cellDown('${st.id}','${day.ds}',event)" onmouseenter="cellEnter('${st.id}','${day.ds}')">${esc(cellText(c))}${ghost}${r ? '<span class="req-dot"></span>' : ''}${borderSpan(st.id, day.d)}</td>`;
+      tds += `<td class="cell ${dcls(day)} ${cellKindClass(info)} ${fl} ${sel}" style="${thinBottom(day.d)}" title="${esc(title)}" data-k="${st.id}|${day.ds}" onclick="selCell('${st.id}','${day.ds}',event)" onmousedown="cellDown('${st.id}','${day.ds}',event)" onmouseenter="cellEnter('${st.id}','${day.ds}')">${esc(cellText(c))}${ghost}${r ? '<span class="req-dot"></span>' : ''}${borderSpan(st.id, day.d)}</td>`;
     });
     const offCls = sum.assigned && sum.off !== sum.offTarget ? 'bad' : '';
     const vals = [
@@ -149,7 +154,7 @@ function shiftTableHTML() {
     const pmemo = ((d.conds || {})[st.id] || {}).メモ || '';
     const tip = [cm && cm.コメント ? '希望・連絡：' + cm.コメント : '', pmemo ? 'この人のルール：' + pmemo : ''].filter(Boolean).join('\n');
     const ccol = classColor(st.担当クラス, d.rules);
-    return `<tr class="${ccol ? 'cc-row' : ''} ${clsEnd ? 'cls-end' : ''}" style="${ccol ? `--cc:${esc(ccol)}` : ''}"><td class="sticky name-cell" title="${esc(tip)}" style="${ccol ? `background:${esc(ccol)};box-shadow:inset 5px 0 0 ${esc(ccol)}` : ''}">
+    return `<tr class="${ccol ? 'cc-row' : ''} ${clsEnd ? 'cls-end' : ''}" style="${ccol ? `--cc:${esc(ccol)}` : ''}"><td class="sticky name-cell" title="${esc(tip)}" onclick="selNameRow('${st.id}',event)" style="${thinBottom('name')}${ccol ? `background:${esc(ccol)};box-shadow:inset 5px 0 0 ${esc(ccol)}` : ''}">${borderSpan(st.id, 'name')}
       <div class="nm">${esc(st.職員名)}${cm && cm.コメント ? ' <i class="ti ti-message" style="color:var(--gd)"></i>' : ''}${pmemo ? ' <i class="ti ti-notes" style="color:var(--bl)"></i>' : ''}</div>
       <div class="cls">${esc([st.担当クラス, st.配置区分 !== '保育士' ? st.配置区分 : ''].filter(Boolean).join('・'))}</div></td>
       ${tds}${vals.map((v, i) => `<td class="sum ${i === 0 ? 'sum-first' : ''}">${v}</td>`).join('')}</tr>`;
@@ -366,9 +371,11 @@ function paletteHTML() {
       <button class="pal-btn pal-half" onclick="halfCell(false)" title="前半は半休で後半だけ勤務">半${esc(ex)}</button></div></div>
     <div class="pal-row"><span class="pal-lbl">罫線</span><div class="pal-btns">
       ${[['b', 'ti-border-bottom', '下'], ['t', 'ti-border-top', '上'], ['l', 'ti-border-left', '左'], ['r', 'ti-border-right', '右'], ['box', 'ti-border-outer', '外枠'], ['grid', 'ti-border-all', '格子']].map(([k, ic, t]) => `<button class="pal-btn pal-bd" onclick="applyBorder('${k}')" title="選んだ範囲の${t}に線を引く"><i class="ti ${ic}"></i>${t}</button>`).join('')}
-      <button class="pal-btn pal-bd ${SH.bw === 1 ? 'on' : ''}" onclick="SH.bw=1;render()" title="細い線">細</button><button class="pal-btn pal-bd ${SH.bw === 2 ? 'on' : ''}" onclick="SH.bw=2;render()" title="太い線">太</button>
+      <button class="pal-btn pal-bd ${SH.bw === 1 ? 'on' : ''}" onclick="setBorderStyle(1)" title="細い線">細</button><button class="pal-btn pal-bd ${SH.bw === 2 ? 'on' : ''}" onclick="setBorderStyle(2)" title="太い線">太</button>
+      ${BD_COLORS.map(([c, n]) => `<button class="pal-btn bd-sw ${SH.bc.toLowerCase() === c.toLowerCase() ? 'on' : ''}" style="--sw:${c}" onclick="setBorderStyle(0,'${c}')" title="${n}"></button>`).join('')}
+      <label class="bd-pick" title="ほかの色を選ぶ"><input type="color" value="${esc(SH.bc)}" onchange="setBorderStyle(0,this.value)"></label>
       <button class="pal-btn pal-bd" onclick="applyBorder('clear')" title="選んだ範囲の罫線を消す"><i class="ti ti-border-none"></i>消す</button>
-      <span class="muted" style="font-size:11px">先生と日付に付くので、毎月同じ位置に出ます</span></div></div>
+      <span class="muted" style="font-size:11px">先生と日付に付くので毎月同じ位置に出ます。名前を押すとその行全体を選べます（Shift＋名前で複数行）</span></div></div>
     <div class="pal-row"><span class="pal-lbl">調整</span><div class="pal-btns">
       <button class="pal-btn pal-adj" onclick="adjCell(0.5)">+0.5</button>
       <button class="pal-btn pal-adj" onclick="adjCell(-0.5)">−0.5</button>
@@ -731,11 +738,31 @@ function setSatColor(on) { localStorage.setItem('shift_sat_color', on ? '1' : '0
 
 // ---------- 自分で引く罫線 ----------
 // 園のルールJSON「罫線」に保存。キー「職員id|日（1〜31）」→ { t, b, l, r }（1=細線 2=太線）。先生と日付に付くので毎月同じ位置に出る
-SH.bw = 2;
+// 線の値は 1・2（太さだけ・色は黒）か「太さ,色」の文字（例 "2,#D85A30"）
+const BD_COLORS = [['#2F2A22', '黒'], ['#D85A30', '赤'], ['#4A7A9A', '青'], ['#4E7D4E', '緑'], ['#9A7A30', '茶']];
+SH.bw = Number(localStorage.getItem('shift_bd_w')) || 2;
+SH.bc = localStorage.getItem('shift_bd_c') || '#2F2A22';
+function setBorderStyle(w, c) {
+  if (w) { SH.bw = w; localStorage.setItem('shift_bd_w', String(w)); }
+  if (c) { SH.bc = c; localStorage.setItem('shift_bd_c', c); }
+  render();
+}
+function bdVal(v) { if (!v) return null; if (typeof v === 'number') return { w: v, c: '#2F2A22' }; const [w, c] = String(v).split(','); return { w: Number(w) || 1, c: c || '#2F2A22' }; }
 function borderMap() { return ((SH.data && SH.data.rules) || S.boot.rules || {}).罫線 || {}; }
+// 名前を押すと、その先生の行（1日〜末日）を選ぶ。Shift＋名前で複数行
+function selNameRow(sid, ev) {
+  const days = SH.ev.days; if (!days.length) return;
+  if (ev && ev.shiftKey && SH.sel) SH.sel = { sid: SH.sel.sid, ds: days[0].ds };
+  else SH.sel = { sid, ds: days[0].ds };
+  SH.selEnd = { sid, ds: days[days.length - 1].ds };
+  render();
+}
+// クラスの境の自動の太線：出す／出さない（端末ごと）
+function clsLineOn() { return localStorage.getItem('shift_cls_line') !== '0'; }
+function setClsLine(on) { localStorage.setItem('shift_cls_line', on ? '1' : '0'); render(); }
 function borderSpan(sid, d) {
   const o = borderMap()[sid + '|' + d]; if (!o) return '';
-  const w = v => v === 2 ? '2px solid #2F2A22' : '1px solid #2F2A22';
+  const w = v => { const x = bdVal(v); return `${x.w === 2 ? 2 : 1}px solid ${x.c}`; };
   const st = [['t', 'top'], ['b', 'bottom'], ['l', 'left'], ['r', 'right']].filter(([k]) => o[k]).map(([k, n]) => `border-${n}:${w(o[k])}`).join(';');
   return st ? `<span class="bd" style="${st}"></span>` : '';
 }
@@ -751,13 +778,26 @@ async function applyBorder(kind) {
     if (w) o[side] = w; else delete o[side];
     if (Object.keys(o).length) map[k] = o; else delete map[k];
   };
-  const w = SH.bw;
+  const w = SH.bc === '#2F2A22' ? SH.bw : SH.bw + ',' + SH.bc;
+  // 1日から選んでいるときは、名前のマスにも横の線（と左の線）を引く
+  if (c0 === 0) for (let r = r0; r <= r1; r++) {
+    const k = staff[r].id + '|name'; const o = map[k] || {};
+    const put1 = (sd, v) => { if (v) o[sd] = v; else delete o[sd]; };
+    if (kind === 'clear') { put1('t', 0); put1('b', 0); put1('l', 0); if (r === r0 && r0 > 0) { const ka = staff[r0 - 1].id + '|name'; if (map[ka]) { delete map[ka].b; if (!Object.keys(map[ka]).length) delete map[ka]; } } if (r === r1 && r1 < staff.length - 1) { const kb = staff[r1 + 1].id + '|name'; if (map[kb]) { delete map[kb].t; if (!Object.keys(map[kb]).length) delete map[kb]; } } }
+    else if (kind === 'grid') { put1('t', w); put1('b', w); put1('l', w); }
+    else {
+      if ((kind === 'b' || kind === 'box') && r === r1) put1('b', w);
+      if ((kind === 't' || kind === 'box') && r === r0) put1('t', w);
+      if (kind === 'l' || kind === 'box') put1('l', w);
+    }
+    if (Object.keys(o).length) map[k] = o; else delete map[k];
+  }
   for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
     if (kind === 'clear') { ['t', 'b', 'l', 'r'].forEach(sd => set(r, c, sd, 0)); continue; }
     if (kind === 'grid') { ['t', 'b', 'l', 'r'].forEach(sd => set(r, c, sd, w)); continue; }
     if ((kind === 'b' || kind === 'box') && r === r1) set(r, c, 'b', w);
     if ((kind === 't' || kind === 'box') && r === r0) set(r, c, 't', w);
-    if ((kind === 'l' || kind === 'box') && c === c0) set(r, c, 'l', w);
+    if ((kind === 'l' || kind === 'box') && c === c0 && c0 > 0) set(r, c, 'l', w);
     if ((kind === 'r' || kind === 'box') && c === c1) set(r, c, 'r', w);
   }
   if (kind === 'clear') {   // となりのマスから引いた、範囲の外側の線も消す
