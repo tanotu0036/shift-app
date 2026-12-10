@@ -173,7 +173,19 @@ const ShiftRules = (() => {
   //  records: [{ date:'2026-04-01', group:'0歳', in: 分, out: 分 }]
   //  stat: 'avg'（平均）/ 'p90'（多い日：9割の日はこの人数以下）/ 'max'（いちばん多い日）
   //  30分の枠に少しでもいれば、その枠にいると数える（配置は多めに見ておく）
-  function stayFromRecords(records, stat) {
+  //  split: { 年齢区分: 割合 } を渡すと、年齢を分けずに数えた人数を、この割合で年齢区分に分ける（切り上げ）
+  function stayFromRecords(records, stat, split) {
+    if (split) {
+      const res = stayFromRecords(records.map(r => Object.assign({}, r, { group: AGE_GROUPS[0] })), stat);
+      if (!res) return null;
+      ['平日', '土曜'].forEach(type => Object.keys(res[type]).forEach(k => {
+        const total = res[type][k][AGE_GROUPS[0]] || 0, row = {};
+        AGE_GROUPS.forEach(g => { const v = Math.ceil(total * (split[g] || 0) - 1e-9); if (v) row[g] = v; });
+        res[type][k] = row;
+      }));
+      res.分け方 = '在籍の割合';
+      return res;
+    }
     const byDay = {};
     records.forEach(r => {
       if (!r.date || r.in == null || r.out == null || r.out <= r.in || !AGE_GROUPS.includes(r.group)) return;
