@@ -143,7 +143,8 @@ function shiftTableHTML() {
     ];
     const pmemo = ((d.conds || {})[st.id] || {}).メモ || '';
     const tip = [cm && cm.コメント ? '希望・連絡：' + cm.コメント : '', pmemo ? 'この人のルール：' + pmemo : ''].filter(Boolean).join('\n');
-    return `<tr><td class="sticky name-cell" title="${esc(tip)}">
+    const ccol = classColor(st.担当クラス, d.rules);
+    return `<tr><td class="sticky name-cell" title="${esc(tip)}" style="${ccol ? `background:${esc(ccol)};box-shadow:inset 5px 0 0 ${esc(ccol)}` : ''}">
       <div class="nm">${esc(st.職員名)}${cm && cm.コメント ? ' <i class="ti ti-message" style="color:var(--gd)"></i>' : ''}${pmemo ? ' <i class="ti ti-notes" style="color:var(--bl)"></i>' : ''}</div>
       <div class="cls">${esc([st.担当クラス, st.配置区分 !== '保育士' ? st.配置区分 : ''].filter(Boolean).join('・'))}</div></td>
       ${tds}${vals.map((v, i) => `<td class="sum ${i === 0 ? 'sum-first' : ''}">${v}</td>`).join('')}</tr>`;
@@ -155,7 +156,7 @@ function shiftTableHTML() {
   frow('出勤人数', (day, x) => x.workers || '', 'foot-top');
   const classes = [];
   d.staff.forEach(s => { if (s.担当クラス && ShiftRules.category(s) && !classes.includes(s.担当クラス)) classes.push(s.担当クラス); });
-  classes.forEach(c => frow(`<span class="muted">${esc(c)}</span> 出勤`, (day, x) => x.open ? (x.classWork[c] || 0) : ''));
+  classes.forEach(c => frow(`${classDot(c)}<span class="muted">${esc(c)}</span> 出勤`, (day, x) => x.open ? (x.classWork[c] || 0) : ''));
   workPats.forEach(p => frow(`<span class="muted">${esc(p.記号)}番</span>`, (day, x) => x.perPat[p.記号] || ''));
   frow('休み（休・×・有など）', (day, x) => x.offCount || '');
   frow('必要数（最大）', (day, x) => x.open && x.peakNeed ? x.peakNeed : '');

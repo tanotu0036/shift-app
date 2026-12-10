@@ -168,7 +168,7 @@ async function doLogout() {
 //  ナビゲーション
 // ============================================================
 function go(nav) {
-  S.staffSel = null;   // 職員の「選んで削除」は画面を移ったら終わる
+  S.staffSel = null; S.staffOrder = null;   // 職員の「選んで削除」「並べ替え」は画面を移ったら終わる
   if (S.nav === 'request' && S.req.dirty && nav !== 'request') {
     if (!confirm('提出していない変更があります。移動すると変更は消えます。よろしいですか？')) return;
     S.req.dirty = false;
@@ -619,6 +619,93 @@ function downloadCSV() {
 // ============================================================
 //  職員（作成者）
 // ============================================================
+// ---------- クラスの色（園のルールJSONの「クラス色」に保存。全端末で共通） ----------
+const CLASS_COLOR_DEFAULT = { '0歳児': '#F6C9D0', '1歳児': '#F9D9B5', '2歳児': '#F5EBA8', '3歳児': '#CDE8C4', '4歳児': '#BFDDF0', '5歳児': '#D9CCEF', '3・4歳児': '#C9E6DF', '4・5歳児': '#C8D3F0', '3・4・5歳児': '#E3D7C3', 'フリー': '#E2E2E2' };
+function classColors(rules) { return Object.assign({}, CLASS_COLOR_DEFAULT, ((rules || S.boot.rules || {}).クラス色) || {}); }
+function classColor(cls, rules) { if (!cls) return ''; const cc = classColors(rules); return cc[cls] || cc[guessClass(cls)] || ''; }
+function classDot(cls) { const c = classColor(cls); return c ? `<span class="cls-dot" style="background:${esc(c)}"></span>` : ''; }
+async function saveClassColor(cls, color) {
+  const r = ShiftRules.mergeRules(S.boot.rules);
+  r.クラス色 = Object.assign({}, r.クラス色 || {}, { [cls]: color });
+  try {
+    await ShiftAPI.saveRules(S.garden, r);
+    S.boot.rules = r;
+    if (typeof RP !== 'undefined' && RP.r) RP.r.クラス色 = r.クラス色;
+    if (typeof SH !== 'undefined' && SH.data) SH.data.rules = Object.assign({}, SH.data.rules || {}, { クラス色: r.クラス色 });
+    toast(`${cls}の色を保存しました`); render();
+  } catch (e) { handleError(e); }
+}
+async function resetClassColors() {
+  if (!confirm('クラスの色を最初の色に戻しますか？')) return;
+  const r = ShiftRules.mergeRules(S.boot.rules); r.クラス色 = {};
+  try { await ShiftAPI.saveRules(S.garden, r); S.boot.rules = r; if (typeof RP !== 'undefined' && RP.r) RP.r.クラス色 = {}; if (typeof SH !== 'undefined' && SH.data) SH.data.rules = Object.assign({}, SH.data.rules || {}, { クラス色: {} }); toast('最初の色に戻しました'); render(); }
+  catch (e) { handleError(e); }
+}
+function classColorsHTML() {
+  const used = [...new Set((S.boot.staff || []).map(s => s.担当クラス).filter(Boolean))];
+  const list = CLASSES.concat(used.filter(c => !CLASSES.includes(c)));
+  const cc = classColors();
+  return `<div class="card" style="padding:12px 14px">
+    <div class="rp-inline" style="margin-bottom:8px"><b><i class="ti ti-palette"></i> クラスの色</b><span class="muted" style="font-size:12px">色の四角を押して選ぶと、すぐ保存されます（シフト表と職員一覧の色）</span>
+      <span class="sh-spacer"></span><button class="btn btn-ghost btn-sm" onclick="resetClassColors()">最初の色に戻す</button></div>
+    <div class="cls-colors">${list.map(c => `<label class="cls-color"><input type="color" value="${esc(cc[c] || '#ffffff')}" onchange="saveClassColor(${esc(JSON.stringify(c))}, this.value)"><span>${esc(c)}</span></label>`).join('')}</div></div>`;
+}
+
+// ---------- 並べ替え：S.staffOrder が配列（職員idの順）のときは並べ替えモード ----------
+function staffOrderStart() { S.staffSel = null; S.staffOrder = (S.boot.staff || []).map(s => s.id); render(); }
+function staffOrderMove(i, d) {
+  const a = S.staffOrder, j = i + d; if (j < 0 || j >= a.length) return;
+  [a[i], a[j]] = [a[j], a[i]]; render();
+}
+function staffOrderByClass() {
+  const by = Object.fromEntries((S.boot.staff || []).map(s => [s.id, s]));
+  const rank = s => { const c = (s && s.担当クラス) || ''; const k = CLASSES.indexOf(guessClass(c) || c); return k >= 0 ? k : c ? CLASSES.length : CLASSES.length + 1; };
+  const pos = Object.fromEntries(S.staffOrder.map((id, i) => [id, i]));
+  S.staffOrder.sort((a, b) => rank(by[a]) - rank(by[b]) || pos[a] - pos[b]);
+  render(); toast('クラス順に並べました（まだ保存していません）');
+}
+let staffDragId = null;
+function staffDrop(toId) {
+  const a = S.staffOrder, from = a.indexOf(staffDragId), to = a.indexOf(toId);
+  if (from < 0 || to < 0 || from === to) return;
+  a.splice(to, 0, a.splice(from, 1)[0]); staffDragId = null; render();
+}
+async function staffOrderSave() {
+  const by = Object.fromEntries((S.boot.staff || []).map(s => [s.id, s]));
+  const changed = S.staffOrder.map((id, i) => [by[id], String(i + 1)]).filter(([s, o]) => s && String(s.並び順) !== o);
+  const btn = document.getElementById('orderSave'); if (btn) btn.disabled = true;
+  let ok = 0;
+  try {
+    for (const [s, o] of changed) {
+      if (btn) btn.innerHTML = `<i class="ti ti-loader"></i>保存中… ${ok + 1}/${changed.length}`;
+      await StaffAPI.save({ id: s.id, 園: s.園, 職員名: s.職員名, 職種名: s.職種名, 配置区分: s.配置区分, 担当クラス: s.担当クラス, 雇用形態: s.雇用形態, 権限: s.権限, 並び順: o });
+      ok++;
+    }
+    S.staffOrder = null; toast(changed.length ? '並び順を保存しました' : '並び順は変わっていません');
+  } catch (e) { handleError(e); toast(`${ok}人まで保存しました。もう一度「保存」を押してください`); }
+  await loadBoot(); render();
+}
+function staffOrderHTML() {
+  const by = Object.fromEntries((S.boot.staff || []).map(s => [s.id, s]));
+  const a = S.staffOrder.filter(id => by[id]);
+  const rows = a.map((id, i) => { const s = by[id]; const c = classColor(s.担当クラス);
+    return `<div class="row order-row" draggable="true" ondragstart="staffDragId='${esc(id)}';this.classList.add('dragging')" ondragend="this.classList.remove('dragging')" ondragover="event.preventDefault()" ondrop="event.preventDefault();staffDrop('${esc(id)}')" style="${c ? `border-left:6px solid ${esc(c)}` : ''}">
+      <i class="ti ti-grip-vertical" style="color:var(--tx3);cursor:grab"></i><span class="muted" style="width:22px;text-align:right">${i + 1}</span>
+      <div class="row-main"><div class="row-title">${esc(s.職員名)}</div><div class="row-sub">${esc([s.担当クラス || '（クラスなし）', s.職種名].filter(Boolean).join('・'))}</div></div>
+      <button class="icon-btn" title="上へ" onclick="staffOrderMove(${i},-1)" ${i ? '' : 'disabled'}><i class="ti ti-arrow-up"></i></button>
+      <button class="icon-btn" title="下へ" onclick="staffOrderMove(${i},1)" ${i < a.length - 1 ? '' : 'disabled'}><i class="ti ti-arrow-down"></i></button></div>`; }).join('');
+  return `<div class="page-narrow">
+    <div class="section" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+      <div class="section-title" style="margin:0"><i class="ti ti-arrows-sort"></i>並べ替え（${a.length}人）</div>
+      <div class="btn-row"><button class="btn btn-ghost btn-sm" onclick="staffOrderByClass()"><i class="ti ti-sort-ascending"></i>クラス順に並べる</button>
+        <button class="btn btn-ghost btn-sm" onclick="S.staffOrder=null;render()">やめる</button>
+        <button class="btn btn-primary btn-sm" id="orderSave" onclick="staffOrderSave()"><i class="ti ti-check"></i>保存</button></div></div>
+    <div class="note" style="padding:0 14px 6px">「クラス順に並べる」で 0歳児→1歳児→…→フリー の順になります（同じクラスの中は今の順のまま）。細かい順番は、行をつかんで動かすか ↑↓ で直して、「保存」を押してください。シフト表の行もこの順になります。</div>
+    ${classColorsHTML()}
+    <div class="card" style="margin-top:10px">${rows}</div>
+  </div>`;
+}
+
 // 選んで一括削除：S.staffSel が配列のときは選ぶモード
 function canDeleteStaff(s) { return s.id !== S.boot.me.id && (s.権限 !== '管理者' || S.boot.me.権限 === '管理者'); }
 function staffSelToggle(id) { const a = S.staffSel; const k = a.indexOf(id); k < 0 ? a.push(id) : a.splice(k, 1); render(); }
@@ -638,13 +725,14 @@ async function staffDeleteSelected() {
   await loadBoot(); render();
 }
 function staffHTML() {
+  if (Array.isArray(S.staffOrder)) return staffOrderHTML();
   const list = S.boot.staff || [];
   const sel = Array.isArray(S.staffSel) ? S.staffSel : null;
   const rows = list.map(s => sel ? `<div class="row tap ${sel.includes(s.id) ? 'row-sel' : ''}" ${canDeleteStaff(s) ? `onclick="staffSelToggle('${esc(s.id)}')"` : 'style="opacity:.5"'}>
       <input type="checkbox" ${sel.includes(s.id) ? 'checked' : ''} ${canDeleteStaff(s) ? '' : 'disabled'} style="width:18px;height:18px;pointer-events:none">
       <div class="row-main"><div class="row-title">${esc(s.職員名)}${canDeleteStaff(s) ? '' : ' <span class="muted" style="font-size:11px">（削除できません）</span>'}</div>
       <div class="row-sub">${esc([s.職種名, staffPlaceText(s), s.担当クラス, s.雇用形態].filter(Boolean).join('・'))}</div></div></div>`
-    : `<div class="row tap" onclick="openStaffSheet('${esc(s.id)}')">
+    : `<div class="row tap" onclick="openStaffSheet('${esc(s.id)}')" style="${classColor(s.担当クラス) ? `border-left:6px solid ${esc(classColor(s.担当クラス))}` : ''}">
       <div class="row-main"><div class="row-title">${esc(s.職員名)} ${s.権限 !== '職員' ? `<span class="badge b-role">${esc(s.権限)}</span>` : ''}</div>
       <div class="row-sub">${esc([s.職種名, staffPlaceText(s), s.担当クラス, s.雇用形態].filter(Boolean).join('・'))}</div>
       ${condSummary(s.id) ? `<div class="row-sub" style="color:var(--bl)"><i class="ti ti-list-check"></i> ${esc(condSummary(s.id))}</div>` : ''}</div>
@@ -656,7 +744,8 @@ function staffHTML() {
       ${sel ? `<div class="btn-row"><button class="btn btn-ghost btn-sm" onclick="staffSelAll()"><i class="ti ti-checks"></i>すべて選ぶ／外す</button>
         <button class="btn btn-ghost btn-sm" onclick="S.staffSel=null;render()">やめる</button>
         <button class="btn btn-danger btn-sm" onclick="staffDeleteSelected()" ${sel.length ? '' : 'disabled'}><i class="ti ti-trash"></i>${sel.length}人を削除</button></div>`
-      : `<div class="btn-row"><button class="btn btn-ghost btn-sm" onclick="S.staffSel=[];render()"><i class="ti ti-square-check"></i>選んで削除</button>
+      : `<div class="btn-row"><button class="btn btn-ghost btn-sm" onclick="staffOrderStart()"><i class="ti ti-arrows-sort"></i>並べ替え・クラスの色</button>
+        <button class="btn btn-ghost btn-sm" onclick="S.staffSel=[];render()"><i class="ti ti-square-check"></i>選んで削除</button>
         <button class="btn btn-ghost btn-sm" onclick="openStaffCSV()"><i class="ti ti-file-import"></i>CSVから取り込む</button>
         <button class="btn btn-primary btn-sm" onclick="openStaffSheet('')"><i class="ti ti-plus"></i>追加</button></div>`}</div>
     ${sel ? '<div class="note" style="padding:0 14px 6px">削除する職員をクリックして選んでください。自分と管理者は削除できません。</div>' : ''}

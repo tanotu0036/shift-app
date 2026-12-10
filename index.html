@@ -177,7 +177,13 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .sh-tbl .sat{background:var(--bl-l)}
 .sh-tbl .name-cell{min-width:110px;max-width:130px;line-height:1.2}
 .sh-tbl .name-cell .nm{font-weight:500;overflow:hidden;text-overflow:ellipsis}
-.sh-tbl .name-cell .cls{font-size:10px;color:var(--tx3)}
+.sh-tbl .name-cell .cls{font-size:10px;color:var(--tx2)}
+.cls-dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px;border:1px solid rgba(0,0,0,.12)}
+.cls-colors{display:flex;flex-wrap:wrap;gap:8px 14px}
+.cls-color{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
+.cls-color input[type=color]{width:34px;height:26px;padding:0;border:1px solid var(--br2);border-radius:6px;background:none;cursor:pointer}
+.order-row{cursor:grab;gap:8px}
+.order-row.dragging{opacity:.4}
 .sh-tbl td.cell{cursor:pointer;position:relative;font-weight:700}
 .sh-tbl td.cell:hover{outline:1px solid var(--gr-b);outline-offset:-1px}
 .sh-tbl td.k-work{color:var(--tx)}
@@ -361,11 +367,11 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=31"></script>
-<script src="mock.js?v=31"></script>
-<script src="api.js?v=31"></script>
-<script src="app.js?v=31"></script>
-<script src="shift.js?v=31"></script>
-<script src="rulespage.js?v=31"></script>
+<script src="rules.js?v=32"></script>
+<script src="mock.js?v=32"></script>
+<script src="api.js?v=32"></script>
+<script src="app.js?v=32"></script>
+<script src="shift.js?v=32"></script>
+<script src="rulespage.js?v=32"></script>
 </body>
 </html>
