@@ -33,8 +33,20 @@ async function loadShift() {
     d.requests.forEach(r => { (SH.req[r.職員id] = SH.req[r.職員id] || {})[r.日付] = r; });
     SH.dirty = false;
     reEval();
+    if (fillClosedDays()) reEval();
   } catch (e) { handleError(e); }
   render();
+}
+
+// 日・祝日（休園日）の空いているマスに「休」を入れる。入れたときは「保存する」が必要
+function fillClosedDays() {
+  const off = symOfType('休'); let n = 0;
+  SH.ev.days.filter(day => !day.open).forEach(day => SH.data.staff.forEach(st => {
+    const row = SH.cells[st.id] = SH.cells[st.id] || {};
+    if (!row[day.ds] || !row[day.ds].記号) { row[day.ds] = { 記号: off, 調整: '' }; n++; }
+  }));
+  if (n) { SH.dirty = true; toast('日・祝日のマスに「休」を入れました。よければ「保存する」を押してください'); }
+  return n;
 }
 
 function shiftCtx() {
@@ -56,7 +68,11 @@ function shiftPickMonth(ym) {
 function cellText(c) {
   if (!c || !c.記号) return '';
   const a = Number(c.調整) || 0;
-  return c.記号 + (a ? (a > 0 ? '+' : '') + a : '');
+  if (!a) return c.記号;
+  // 時間を足し引きした番は、番の数字を〇で囲む（例：③+0.5）
+  const n = /^\d+$/.test(c.記号) ? Number(c.記号) : 0;
+  const sym = n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : c.記号;
+  return sym + (a > 0 ? '+' : '') + a;
 }
 function cellKindClass(info) {
   return { work: 'k-work', off: 'k-off', offreq: 'k-req', paid: 'k-paid', half: 'k-half', special: 'k-sp', unknown: 'k-unk' }[info.kind] || '';
@@ -196,6 +212,8 @@ SH.selEnd = null; SH.undo = []; SH.buf = null; SH.drag = false;
 function normSym(s) {
   return String(s || '').trim()
     .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[①-⑳]/g, c => String(c.charCodeAt(0) - 0x2460 + 1))   // ①〜⑳ は数字に戻す
+    .replace(/[＋]/g, '+').replace(/[−－]/g, '-')
     .replace(/[（]/g, '(').replace(/[）]/g, ')').replace(/ｈ/g, 'h')
     .replace(/\s/g, '');
 }
@@ -364,8 +382,7 @@ function paletteHTML() {
       <button class="pal-btn pal-half" onclick="halfCell(true)" title="前半だけ勤務して後半は半休">${esc(ex)}半</button>
       <button class="pal-btn pal-half" onclick="halfCell(false)" title="前半は半休で後半だけ勤務">半${esc(ex)}</button></div></div>
     <div class="pal-row"><span class="pal-lbl">調整</span><div class="pal-btns">
-      <button class="pal-btn pal-adj" onclick="adjCell(0.5)">+0.5</button>
-      <button class="pal-btn pal-adj" onclick="adjCell(-0.5)">−0.5</button>
+      ${[-2, -1.5, -1, -0.5, 0.5, 1, 1.5, 2].map(v => `<button class="pal-btn pal-adj" onclick="adjCell(${v})" title="${v > 0 ? v + '時間のばす' : -v + '時間へらす'}">${v > 0 ? '+' + v : '−' + (-v)}</button>`).join('')}
       <button class="pal-btn pal-adj" onclick="customCell()">時刻</button>
       <button class="pal-btn pal-clear" onclick="clearCell()" title="消す（Delete）"><i class="ti ti-eraser"></i></button>
       <span class="pal-type"><input class="input" id="palType" placeholder="直接入力（例：10・1半・半5）" onkeydown="if(event.key==='Enter'){event.preventDefault();typeSym('palType')}" autocomplete="off"><button class="pal-btn" onclick="typeSym('palType')">入れる</button></span>
