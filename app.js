@@ -672,30 +672,54 @@ function guessPlacement(s) {
 }
 function PLACEMENTS_LIST() { return (S.boot.constants && S.boot.constants.PLACEMENTS) || ['保育士', 'みなし保育士', '子育て支援員', '加算職員', 'その他']; }
 function guessEmp(s) { return /パート|非常勤|アルバイト|短時間/.test(String(s || '')) ? 'パート' : '常勤'; }
+// 職員名ではないもの（園名・クラス名・見出しや合計の行など）
+function notPersonName(s) {
+  s = String(s || '').replace(/\s+/g, '');
+  if (!s) return true;
+  const gardens = ['西新', '原', 'たの津', 'ちくし野'].concat(S.boot.gardens || []);
+  if (gardens.includes(s) || gardens.some(g => s === g + '園' || s === g + '保育園')) return true;
+  if (/保育園|保育所|こども園|園$|組$|クラス|歳児|^\d+[歳才]|[歳才]$|乳児|幼児|フリー|合計|小計|^計$|^No\.?\d*$|^\d+$/i.test(s)) return true;
+  const kids = (((typeof RP !== 'undefined' && RP.r) || S.boot.rules || {}).児童 || []).map(k => String(k.クラス || '').replace(/\s+/g, ''));
+  if (kids.includes(s)) return true;
+  return STAFF_KEYS.name.test(s) || STAFF_KEYS.job.test(s) || /園名|クラス名/.test(s);   // 見出しの文字
+}
 function staffRowsFromTable(table) {
   if (!table.length) return [];
-  // 見出しの行（名前らしい項目がある行）を探す。なければ1列目を名前として全部使う
-  let hi = table.slice(0, 10).findIndex(r => r.some(x => STAFF_KEYS.name.test(String(x).trim())));
+  // 見出しの行（名前らしい項目がある行）を探す
+  const nameHead = h => STAFF_KEYS.name.test(h) && !/園|クラス|組|ふりがな|フリガナ|かな|カナ/.test(h);
+  let hi = table.slice(0, 10).findIndex(r => r.some(x => nameHead(String(x).trim())));
   let header, body;
   if (hi >= 0) { header = table[hi].map(x => String(x).trim()); body = table.slice(hi + 1); }
-  else { header = table[0].map((x, i) => i === 0 ? '職員名' : `列${i + 1}`); body = table; }
-  const col = re => header.findIndex(h => re.test(h));
-  const ci = { name: col(STAFF_KEYS.name), job: col(STAFF_KEYS.job), place: col(STAFF_KEYS.place), cls: col(STAFF_KEYS.cls), emp: col(STAFF_KEYS.emp) };
+  else {
+    // 見出しがないとき：人の名前らしい値がいちばん多い列を名前の列にする
+    const w = Math.max(...table.map(r => r.length));
+    let best = 0, bestN = -1;
+    for (let i = 0; i < w; i++) {
+      const n = table.filter(r => { const v = String(r[i] || '').trim(); return v && !notPersonName(v) && !/\d/.test(v) && v.length <= 15; }).length;
+      if (n > bestN) { best = i; bestN = n; }
+    }
+    header = Array.from({ length: w }, (_, i) => i === best ? '職員名' : `列${i + 1}`);
+    body = table;
+  }
+  const col = re => header.findIndex(h => re.test(h) && !/園名|^園$/.test(h));
+  const ci = { name: header.findIndex(nameHead), job: col(STAFF_KEYS.job), place: col(STAFF_KEYS.place), cls: col(STAFF_KEYS.cls), emp: col(STAFF_KEYS.emp) };
   if (ci.name < 0) ci.name = 0;
   const have = new Set((S.boot.staff || []).map(s => s.職員名.replace(/\s+/g, '')));
   const seen = new Set();
   return body.map(r => {
     const g = i => (i >= 0 && r[i] != null ? String(r[i]).trim() : '');
     const name = g(ci.name).replace(/[\s　]+/g, ' ').trim();
-    if (!name) return null;
+    if (!name || notPersonName(name)) return null;   // 園名・クラス名・見出しの行は読まない
     const key = name.replace(/\s+/g, '');
     const dup = have.has(key) || seen.has(key); seen.add(key);
     let job = g(ci.job), cls = g(ci.cls), emp = g(ci.emp);
-    // 見出しがないとき：名前以外のセルの中身から推測
-    if (hi < 0) r.slice(1).map(x => String(x || '').trim()).filter(Boolean).forEach(x => {
+    // 見出しがないとき：名前以外のセルの中身から推測（園名・番号は使わない）
+    if (hi < 0) r.map(x => String(x || '').trim()).filter((x, i) => x && i !== ci.name).forEach(x => {
+      const xs = x.replace(/\s+/g, '');
+      if (['西新', '原', 'たの津', 'ちくし野'].some(gn => xs === gn || xs === gn + '園' || xs === gn + '保育園') || /保育園|保育所|こども園/.test(xs) || /^\d+$/.test(xs)) return;
       if (!emp && /常勤|正社員|正職員|パート|非常勤|アルバイト|短時間/.test(x)) emp = x;
-      else if (!cls && /歳|才|組|フリー|乳児|幼児/.test(x)) cls = x;
-      else if (!job) job = x;
+      else if (!cls && /歳|才|組|クラス|フリー|乳児|幼児/.test(x)) cls = x;
+      else if (!job && /保育|看護|調理|栄養|事務|用務|支援員|園長|主任|教諭|運転|清掃/.test(x)) job = x;
     });
     return { on: !dup, dup, 職員名: name, 職種名: job, 配置区分: ci.place >= 0 && g(ci.place) ? guessPlacement(g(ci.place)) : guessPlacement(job), 担当クラス: cls, 雇用形態: guessEmp(emp || job) };
   }).filter(Boolean);
