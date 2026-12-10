@@ -120,7 +120,10 @@ function shiftTableHTML() {
 
   // ---- 職員の行 ----
   const inSel = {}; if (isMulti()) selRange().forEach(x => inSel[x.sid + '|' + x.ds] = true);
-  const rows = d.staff.map(st => {
+  // クラスが変わる境目（次の人とクラスがちがう行）に太い線を引く
+  const clsKey = st => { const c = (st && st.担当クラス) || ''; return guessClass(c) || c; };
+  const rows = d.staff.map((st, si) => {
+    const clsEnd = si < d.staff.length - 1 && clsKey(st) !== clsKey(d.staff[si + 1]);
     const sum = ev.staffSum[st.id];
     const cm = (d.comments || []).find(c => c.職員id === st.id);
     let tds = '';
@@ -146,7 +149,7 @@ function shiftTableHTML() {
     const pmemo = ((d.conds || {})[st.id] || {}).メモ || '';
     const tip = [cm && cm.コメント ? '希望・連絡：' + cm.コメント : '', pmemo ? 'この人のルール：' + pmemo : ''].filter(Boolean).join('\n');
     const ccol = classColor(st.担当クラス, d.rules);
-    return `<tr class="${ccol ? 'cc-row' : ''}" style="${ccol ? `--cc:${esc(ccol)}` : ''}"><td class="sticky name-cell" title="${esc(tip)}" style="${ccol ? `background:${esc(ccol)};box-shadow:inset 5px 0 0 ${esc(ccol)}` : ''}">
+    return `<tr class="${ccol ? 'cc-row' : ''} ${clsEnd ? 'cls-end' : ''}" style="${ccol ? `--cc:${esc(ccol)}` : ''}"><td class="sticky name-cell" title="${esc(tip)}" style="${ccol ? `background:${esc(ccol)};box-shadow:inset 5px 0 0 ${esc(ccol)}` : ''}">
       <div class="nm">${esc(st.職員名)}${cm && cm.コメント ? ' <i class="ti ti-message" style="color:var(--gd)"></i>' : ''}${pmemo ? ' <i class="ti ti-notes" style="color:var(--bl)"></i>' : ''}</div>
       <div class="cls">${esc([st.担当クラス, st.配置区分 !== '保育士' ? st.配置区分 : ''].filter(Boolean).join('・'))}</div></td>
       ${tds}${vals.map((v, i) => `<td class="sum ${i === 0 ? 'sum-first' : ''}">${v}</td>`).join('')}</tr>`;
