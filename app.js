@@ -712,6 +712,20 @@ function guessJob(s) {
   if (/園長|施設長/.test(s)) return '園長';
   return '保育士';
 }
+// 担当クラス（決まった選択肢。空＝なし・フリー）
+const CLASSES = ['0歳児', '1歳児', '2歳児', '3歳児', '4歳児', '5歳児', '3・4歳児', '4・5歳児', '3・4・5歳児'];
+function guessClass(s) {
+  s = String(s || '').replace(/\s+/g, '').replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0)).replace(/[･,、・]/g, '・');
+  if (CLASSES.includes(s)) return s;
+  const m = s.match(/^([0-5](?:・[0-5])*)歳(児)?$/);
+  if (m && CLASSES.includes(m[1] + '歳児')) return m[1] + '歳児';
+  return '';
+}
+function classSelect(attrs, cur) {
+  cur = cur || '';
+  const list = !cur || CLASSES.includes(cur) ? CLASSES : CLASSES.concat([cur]);
+  return `<select class="input" ${attrs}><option value="" ${cur ? '' : 'selected'}>（なし）</option>${list.map(c => `<option ${c === cur ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
+}
 function jobSelect(attrs, cur) {
   const list = JOBS.includes(cur) || !cur ? JOBS : JOBS.concat([cur]);
   return `<select class="input" ${attrs}>${list.map(j => `<option ${j === cur ? 'selected' : ''}>${esc(j)}</option>`).join('')}</select>`;
@@ -784,7 +798,7 @@ function staffRowsFromTable(table) {
       else if (!job && /保育|看護|調理|栄養|事務|用務|支援員|園長|主任|教諭|運転|清掃/.test(x)) job = x;
     });
     const j = guessJob(job);
-    return { on: !dup, dup, 職員名: name, 職種名: j, 配置区分: placeOfJob(j), 担当クラス: cls, 雇用形態: guessEmp(emp || job) };
+    return { on: !dup, dup, 職員名: name, 職種名: j, 配置区分: placeOfJob(j), 担当クラス: guessClass(cls), 加算: '', 雇用形態: guessEmp(emp || job) };
   }).filter(Boolean);
 }
 async function staffCSVRead(files) {
@@ -820,12 +834,13 @@ function staffCSVHTML() {
   const body = rows.map((r, i) => `<tr class="${r.on ? '' : 'sc-off'}">
       <td><input type="checkbox" ${r.on ? 'checked' : ''} onchange="S.sheet.rows[${i}].on=this.checked;render()"></td>
       <td>${txt(i, '職員名')}${r.dup ? '<div class="muted" style="font-size:11px">登録済み</div>' : ''}</td>
-      <td>${jobSelect(`onchange="S.sheet.rows[${i}].職種名=this.value;S.sheet.rows[${i}].配置区分=placeOfJob(this.value);render()"`, rows[i].職種名)}</td><td>${txt(i, '担当クラス')}</td><td>${sel(i, '雇用形態', ['常勤', 'パート'])}</td></tr>`).join('');
+      <td>${jobSelect(`onchange="S.sheet.rows[${i}].職種名=this.value;S.sheet.rows[${i}].配置区分=placeOfJob(this.value);render()"`, rows[i].職種名)}</td><td>${classSelect(`onchange="S.sheet.rows[${i}].担当クラス=this.value"`, rows[i].担当クラス)}</td>
+      <td><select class="input" onchange="S.sheet.rows[${i}].加算=this.value"><option value="">（なし）</option>${kasanList().map(k => `<option ${k === rows[i].加算 ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></td><td>${sel(i, '雇用形態', ['常勤', 'パート'])}</td></tr>`).join('');
   return head + `
     <div class="rp-inline" style="margin-bottom:8px"><b>${rows.length}人</b><span>（新しい人 ${rows.filter(r => !r.dup).length}人・登録済み ${rows.filter(r => r.dup).length}人）</span><span class="muted">${esc(sh.files.join('、'))}</span><span class="sh-spacer"></span>
       <button class="btn btn-ghost btn-sm" onclick="S.sheet.rows=null;render()">読み直す</button></div>
-    <div class="note" style="margin-bottom:8px">職種はCSVの役職などから推測しています（クラス担任・統括・初任者などは保育士）。配置基準での数え方は職種から自動で決まります（保育補助・調理などは数えません）。加算に入る人は、登録後に職員の編集画面で加算を選んでください。違うところは直してください。すでに登録されている名前はチェックを外しています。権限は「職員」、PINは未設定で登録されます（あとで職員ごとに設定）。</div>
-    <div class="tbl-wrap" style="max-height:52vh"><table class="rp-tbl sc-tbl"><thead><tr><th></th><th>職員名</th><th>職種</th><th>担当クラス</th><th>雇用形態</th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="note" style="margin-bottom:8px">職種はCSVの役職などから推測しています（クラス担任・統括・初任者などは保育士）。配置基準での数え方は職種から自動で決まります（保育補助・調理などは数えません）。加算に入る人は「加算」の列で選んでください（配置に数えなくなります。2つ以上ある人は、登録後に職員の編集画面で足せます）。違うところは直してください。すでに登録されている名前はチェックを外しています。権限は「職員」、PINは未設定で登録されます（あとで職員ごとに設定）。</div>
+    <div class="tbl-wrap" style="max-height:52vh"><table class="rp-tbl sc-tbl"><thead><tr><th></th><th>職員名</th><th>職種</th><th>担当クラス</th><th>加算</th><th>雇用形態</th></tr></thead><tbody>${body}</tbody></table></div>
     <button class="btn btn-green btn-block" style="margin-top:12px" id="scSave" onclick="staffCSVSave()" ${n ? '' : 'disabled'}><i class="ti ti-check"></i>${n}人を登録する</button>`;
 }
 async function staffCSVSave() {
@@ -837,7 +852,8 @@ async function staffCSVSave() {
   try {
     for (const r of list) {
       btn.innerHTML = `<i class="ti ti-loader"></i>登録中… ${ok + 1}/${list.length}`;
-      await StaffAPI.save({ 園: S.garden, 職員名: r.職員名.trim(), 職種名: r.職種名, 配置区分: r.配置区分, 担当クラス: r.担当クラス, 雇用形態: r.雇用形態, 権限: '職員', 並び順: String(++order) });
+      const res = await StaffAPI.save({ 園: S.garden, 職員名: r.職員名.trim(), 職種名: r.職種名, 配置区分: r.加算 ? '加算職員' : r.配置区分, 担当クラス: r.担当クラス, 雇用形態: r.雇用形態, 権限: '職員', 並び順: String(++order) });
+      if (r.加算 && res && res.id) await ShiftAPI.saveCond(res.id, { 加算: [r.加算] });
       ok++;
     }
     S.sheet = null; toast(`${ok}人を登録しました`);
@@ -896,7 +912,7 @@ function staffSheetHTML() {
     <div class="field kasan-field"><label>加算（あてはまるものをすべて）</label>${kasanChips(S.sheet.kasan, (i) => `staffKasanToggle(this, ${i})`)}
       <div class="note" style="margin-top:4px"><b>加算に入る職員は、配置基準の人数に数えません。</b>シフト表の判定・自動作成でも、保育従事者として数えずに組みます。</div></div>
     <div class="grid2">
-      <div class="field"><label>担当クラス</label><input class="input" id="f_class" value="${esc(s.担当クラス)}" placeholder="例：0歳、4・5歳、フリー"></div>
+      <div class="field"><label>担当クラス</label>${classSelect('id="f_class"', s.担当クラス)}</div>
       <div class="field"><label>雇用形態</label>${sel('f_emp', ['常勤', 'パート'], s.雇用形態)}</div>
       <div class="field"><label>権限</label>${isSelf ? `<input class="input" value="${esc(s.権限)}" disabled><input type="hidden" id="f_role" value="${esc(s.権限)}">` : sel('f_role', roles, s.権限)}</div>
       <div class="field"><label>並び順</label><input class="input" id="f_order" type="number" inputmode="numeric" value="${esc(s.並び順)}"></div>
