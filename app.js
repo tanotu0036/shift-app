@@ -812,11 +812,27 @@ async function staffDeleteSelected() {
 // 休職中（産休・育休など）：個人条件の「休職」。シフト表・希望一覧・ルールの個人に出さない
 function onLeave(id, conds) { return !!(((conds || S.boot.conds || {})[id] || {}).休職); }
 function activeStaff(list, conds) { return (list || []).filter(s => !onLeave(s.id, conds)); }
+// PIN未設定の職員に、同じ初期PINをまとめて設定する（resetPin を1人ずつ呼ぶ）
+async function bulkInitPin() {
+  const targets = (S.boot.staff || []).filter(s => !s.PIN設定済み);
+  if (!targets.length) return;
+  const pin = prompt(`PIN未設定の ${targets.length} 人に、同じ初期PIN（4〜8桁の数字）を設定します。\n先生たちには「初めはこのPINでログインして、右上の「色・設定」→「PINを変更する」で自分のPINに変えてください」と伝えてください。`, '0000');
+  if (pin == null) return;
+  if (!/^\d{4,8}$/.test(pin.trim())) { toast('PINは4〜8桁の数字にしてください'); return; }
+  let ok = 0; const ng = [];
+  for (const s of targets) {
+    try { await StaffAPI.resetPin(s.id, pin.trim()); ok++; toast(`設定中… ${ok}/${targets.length}`); }
+    catch (e) { ng.push(s.職員名); }
+  }
+  await loadBoot();
+  toast(ng.length ? `${ok}人に設定しました（できなかった人：${ng.join('、')}）` : `${ok}人に初期PINを設定しました`);
+}
 function staffHTML() {
   if (Array.isArray(S.staffOrder)) return staffOrderHTML();
   const all = S.boot.staff || [];
   const list = activeStaff(all).concat(all.filter(s => onLeave(s.id)));
   const sel = Array.isArray(S.staffSel) ? S.staffSel : null;
+  const noPin = all.filter(s => !s.PIN設定済み);
   const rows = list.map(s => sel ? `<div class="row tap ${sel.includes(s.id) ? 'row-sel' : ''}" ${canDeleteStaff(s) ? `onclick="staffSelToggle('${esc(s.id)}')"` : 'style="opacity:.5"'}>
       <input type="checkbox" ${sel.includes(s.id) ? 'checked' : ''} ${canDeleteStaff(s) ? '' : 'disabled'} style="width:18px;height:18px;pointer-events:none">
       <div class="row-main"><div class="row-title">${esc(s.職員名)}${canDeleteStaff(s) ? '' : ' <span class="muted" style="font-size:11px">（削除できません）</span>'}</div>
@@ -838,6 +854,8 @@ function staffHTML() {
         <button class="btn btn-ghost btn-sm" onclick="openStaffCSV()"><i class="ti ti-file-import"></i>CSVから取り込む</button>
         <button class="btn btn-primary btn-sm" onclick="openStaffSheet('')"><i class="ti ti-plus"></i>追加</button></div>`}</div>
     ${sel ? '<div class="note" style="padding:0 14px 6px">削除する職員をクリックして選んでください。自分と管理者は削除できません。</div>' : ''}
+    ${!sel && noPin.length ? `<div class="alert alert-warn"><i class="ti ti-key"></i><div style="flex:1">PINが未設定の職員が<b>${noPin.length}人</b>います。このままではログインできません。
+      <div style="margin-top:6px"><button class="btn btn-primary btn-sm" onclick="bulkInitPin()"><i class="ti ti-key"></i>初期PINをまとめて設定</button></div></div></div>` : ''}
     <div class="card">${rows || '<div class="empty">まだ登録されていません</div>'}</div>
     <div class="note" style="padding:0 14px">並び順は、希望一覧と「Excel貼り付け用にコピー」の行の順番になります。勤務表の行の順番と合わせてください。</div>
   </div>`;
