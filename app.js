@@ -629,7 +629,8 @@ function staffHTML() {
   return `<div class="page-narrow">
     <div class="section" style="display:flex;justify-content:space-between;align-items:center">
       <div class="section-title" style="margin:0"><i class="ti ti-users"></i>${esc(S.garden)}の職員（${list.length}人）</div>
-      <button class="btn btn-primary btn-sm" onclick="openStaffSheet('')"><i class="ti ti-plus"></i>追加</button></div>
+      <div class="btn-row"><button class="btn btn-ghost btn-sm" onclick="openStaffCSV()"><i class="ti ti-file-import"></i>CSVから取り込む</button>
+      <button class="btn btn-primary btn-sm" onclick="openStaffSheet('')"><i class="ti ti-plus"></i>追加</button></div></div>
     <div class="card">${rows || '<div class="empty">まだ登録されていません</div>'}</div>
     <div class="note" style="padding:0 14px">並び順は、希望一覧と「Excel貼り付け用にコピー」の行の順番になります。勤務表の行の順番と合わせてください。</div>
   </div>`;
@@ -640,7 +641,7 @@ function condSummary(sid) {
   if (!c) return '';
   const out = [];
   if (c.入れる番 && c.入れる番.length) out.push(c.入れる番.join('・') + 'のみ');
-  if ((c.固定休 || []).includes(6)) out.push('土曜出勤なし');
+  if (condSatLabel(c)) out.push(condSatLabel(c));
   const fx = (c.固定休 || []).filter(i => i !== 6); if (fx.length) out.push(fx.map(i => WD[i]).join('') + '曜休み');
   if (c.公休数 !== undefined) out.push('公休' + c.公休数 + '日');
   if (condRunLabel(c)) out.push(condRunLabel(c));
@@ -649,6 +650,115 @@ function condSummary(sid) {
   if (c.月給与上限) out.push('月' + Number(c.月給与上限).toLocaleString() + '円まで');
   if (c.メモ) out.push('メモ：' + (c.メモ.length > 30 ? c.メモ.slice(0, 30).replace(/\n/g, ' ') + '…' : c.メモ.replace(/\n/g, ' ')));
   return out.join('／');
+}
+
+// ---------- 職員をCSV（または貼り付け）からまとめて登録 ----------
+const STAFF_KEYS = {
+  name: /職員名|氏名|名前|お名前|スタッフ|name/i,
+  job: /職種|資格|役職|職名/,
+  place: /配置区分/,
+  cls: /クラス|担当|組/,
+  emp: /雇用|勤務形態|形態|常勤|パート/,
+};
+function openStaffCSV() { S.sheet = { type: 'staffcsv', rows: null, files: [] }; render(); }
+function guessPlacement(s) {
+  s = String(s || '');
+  if (PLACEMENTS_LIST().includes(s)) return s;
+  if (/みなし|准看護|看護/.test(s)) return 'みなし保育士';
+  if (/保育士|保育教諭/.test(s)) return '保育士';
+  if (/子育て支援員|支援員/.test(s)) return '子育て支援員';
+  if (/調理|栄養|事務|用務|運転|清掃|園長|施設長/.test(s)) return 'その他';
+  return '保育士';
+}
+function PLACEMENTS_LIST() { return (S.boot.constants && S.boot.constants.PLACEMENTS) || ['保育士', 'みなし保育士', '子育て支援員', '加算職員', 'その他']; }
+function guessEmp(s) { return /パート|非常勤|アルバイト|短時間/.test(String(s || '')) ? 'パート' : '常勤'; }
+function staffRowsFromTable(table) {
+  if (!table.length) return [];
+  // 見出しの行（名前らしい項目がある行）を探す。なければ1列目を名前として全部使う
+  let hi = table.slice(0, 10).findIndex(r => r.some(x => STAFF_KEYS.name.test(String(x).trim())));
+  let header, body;
+  if (hi >= 0) { header = table[hi].map(x => String(x).trim()); body = table.slice(hi + 1); }
+  else { header = table[0].map((x, i) => i === 0 ? '職員名' : `列${i + 1}`); body = table; }
+  const col = re => header.findIndex(h => re.test(h));
+  const ci = { name: col(STAFF_KEYS.name), job: col(STAFF_KEYS.job), place: col(STAFF_KEYS.place), cls: col(STAFF_KEYS.cls), emp: col(STAFF_KEYS.emp) };
+  if (ci.name < 0) ci.name = 0;
+  const have = new Set((S.boot.staff || []).map(s => s.職員名.replace(/\s+/g, '')));
+  const seen = new Set();
+  return body.map(r => {
+    const g = i => (i >= 0 && r[i] != null ? String(r[i]).trim() : '');
+    const name = g(ci.name).replace(/[\s　]+/g, ' ').trim();
+    if (!name) return null;
+    const key = name.replace(/\s+/g, '');
+    const dup = have.has(key) || seen.has(key); seen.add(key);
+    let job = g(ci.job), cls = g(ci.cls), emp = g(ci.emp);
+    // 見出しがないとき：名前以外のセルの中身から推測
+    if (hi < 0) r.slice(1).map(x => String(x || '').trim()).filter(Boolean).forEach(x => {
+      if (!emp && /常勤|正社員|正職員|パート|非常勤|アルバイト|短時間/.test(x)) emp = x;
+      else if (!cls && /歳|才|組|フリー|乳児|幼児/.test(x)) cls = x;
+      else if (!job) job = x;
+    });
+    return { on: !dup, dup, 職員名: name, 職種名: job, 配置区分: ci.place >= 0 && g(ci.place) ? guessPlacement(g(ci.place)) : guessPlacement(job), 担当クラス: cls, 雇用形態: guessEmp(emp || job) };
+  }).filter(Boolean);
+}
+async function staffCSVRead(files) {
+  if (!files || !files.length) return;
+  let rows = [];
+  for (const f of files) rows = rows.concat(staffRowsFromTable(parseCSVText(decodeCSV(await f.arrayBuffer()))));
+  S.sheet.rows = rows; S.sheet.files = [...files].map(f => f.name);
+  if (!rows.length) toast('職員名を読み取れませんでした');
+  render();
+}
+function staffCSVPaste() {
+  const t = (document.getElementById('scPaste') || {}).value || '';
+  const table = t.split(/\r?\n/).filter(l => l.trim()).map(l => l.split(/\t|,/));
+  S.sheet.rows = staffRowsFromTable(table); S.sheet.files = ['貼り付け'];
+  if (!S.sheet.rows.length) toast('職員名を読み取れませんでした');
+  render();
+}
+function staffCSVHTML() {
+  const sh = S.sheet, rows = sh.rows;
+  const head = `<div class="sheet-h"><h3>職員をまとめて登録</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>`;
+  if (!rows) return head + `
+    <div class="field"><label>CSVファイルを選ぶ（Shift_JIS・UTF-8どちらでも）</label>
+      <input type="file" accept=".csv,text/csv" multiple onchange="staffCSVRead(this.files)" class="input"></div>
+    <div class="note" style="margin-bottom:12px">「氏名」「職員名」「名前」などの列を自動で探します。「職種」「資格」「クラス」「雇用形態（常勤・パート）」の列があれば一緒に読み取ります。見出しの行がないときは1列目を名前として読みます。</div>
+    <div class="field"><label>または、名前を貼り付け（1行に1人。Excelからのコピーも可）</label>
+      <textarea class="input" id="scPaste" rows="6" placeholder="山田 花子&#10;佐藤 太郎	保育士	パート"></textarea></div>
+    <button class="btn btn-ghost btn-block" onclick="staffCSVPaste()"><i class="ti ti-clipboard-text"></i>貼り付けた内容を読み取る</button>`;
+  const P = PLACEMENTS_LIST();
+  const n = rows.filter(r => r.on).length;
+  const sel = (i, key, list) => `<select class="input" onchange="S.sheet.rows[${i}].${key}=this.value">${list.map(v => `<option ${v === rows[i][key] ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
+  const txt = (i, key, ph) => `<input class="input" value="${esc(rows[i][key])}" placeholder="${ph || ''}" onchange="S.sheet.rows[${i}].${key}=this.value">`;
+  const body = rows.map((r, i) => `<tr class="${r.on ? '' : 'sc-off'}">
+      <td><input type="checkbox" ${r.on ? 'checked' : ''} onchange="S.sheet.rows[${i}].on=this.checked;render()"></td>
+      <td>${txt(i, '職員名')}${r.dup ? '<div class="muted" style="font-size:11px">登録済み・重複</div>' : ''}</td>
+      <td>${txt(i, '職種名', '例：保育士')}</td><td>${sel(i, '配置区分', P)}</td><td>${txt(i, '担当クラス')}</td><td>${sel(i, '雇用形態', ['常勤', 'パート'])}</td></tr>`).join('');
+  return head + `
+    <div class="rp-inline" style="margin-bottom:8px"><b>${rows.length}人</b><span class="muted">${esc(sh.files.join('、'))}</span><span class="sh-spacer"></span>
+      <button class="btn btn-ghost btn-sm" onclick="S.sheet.rows=null;render()">読み直す</button></div>
+    <div class="note" style="margin-bottom:8px">配置区分と雇用形態は職種などから推測しています。違うところは直してください。すでに登録されている名前はチェックを外しています。権限は「職員」、PINは未設定で登録されます（あとで職員ごとに設定）。</div>
+    <div class="tbl-wrap" style="max-height:52vh"><table class="rp-tbl sc-tbl"><thead><tr><th></th><th>職員名</th><th>職種名</th><th>配置区分</th><th>担当クラス</th><th>雇用形態</th></tr></thead><tbody>${body}</tbody></table></div>
+    <button class="btn btn-green btn-block" style="margin-top:12px" id="scSave" onclick="staffCSVSave()" ${n ? '' : 'disabled'}><i class="ti ti-check"></i>${n}人を登録する</button>`;
+}
+async function staffCSVSave() {
+  const list = S.sheet.rows.filter(r => r.on && r.職員名.trim());
+  if (!list.length) return;
+  const btn = document.getElementById('scSave'); btn.disabled = true;
+  let order = (S.boot.staff || []).reduce((m, s) => Math.max(m, Number(s.並び順) || 0), 0);
+  let ok = 0;
+  try {
+    for (const r of list) {
+      btn.innerHTML = `<i class="ti ti-loader"></i>登録中… ${ok + 1}/${list.length}`;
+      await StaffAPI.save({ 園: S.garden, 職員名: r.職員名.trim(), 職種名: r.職種名, 配置区分: r.配置区分, 担当クラス: r.担当クラス, 雇用形態: r.雇用形態, 権限: '職員', 並び順: String(++order) });
+      ok++;
+    }
+    S.sheet = null; toast(`${ok}人を登録しました`);
+  } catch (e) {
+    handleError(e); toast(`${ok}人まで登録しました。残りはもう一度お試しください`);
+    S.sheet.rows = S.sheet.rows.map(r => list.slice(0, ok).includes(r) ? Object.assign(r, { on: false, dup: true }) : r);
+  }
+  await loadBoot();
+  render();
 }
 
 function openStaffSheet(id) {
@@ -880,8 +990,9 @@ function sheetHTML() {
     case 'gen':     inner = genSheetHTML(); break;
     case 'daydetail': inner = dayDetailHTML(); break;
     case 'cond':    inner = condSheetHTML(); break;
+    case 'staffcsv': inner = staffCSVHTML(); break;
   }
-  const wide = ['daydetail', 'cond', 'staff', 'gen'].includes(S.sheet.type) ? ' sheet-wide' : '';
+  const wide = ['daydetail', 'cond', 'staff', 'gen', 'staffcsv'].includes(S.sheet.type) ? ' sheet-wide' : '';
   return `<div class="overlay" onclick="if(event.target===this)closeSheet()"><div class="sheet${wide}">${inner}</div></div>`;
 }
 function closeSheet() { S.sheet = null; render(); }

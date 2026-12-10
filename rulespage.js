@@ -135,7 +135,7 @@ function personalHTML(pats) {
     return `<tr>
       <td class="pc-name"><b>${esc(st.職員名)}</b><div class="muted">${esc([st.配置区分, st.雇用形態].filter(Boolean).join('・'))}</div></td>
       <td><select class="input" onchange="rpCondRun(${i},this.value)">${condRunOptions(c)}</select></td>
-      <td><select class="input" onchange="rpCondSat(${i},this.value==='off')"><option value="on" ${satOff ? '' : 'selected'}>あり</option><option value="off" ${satOff ? 'selected' : ''}>なし（休み）</option></select></td>
+      <td><select class="input" onchange="rpCondSat(${i},this.value)">${condSatOptions(c)}</select></td>
       <td>${c.入れる番.length ? esc(c.入れる番.join('・')) : '<span class="muted">すべて</span>'}</td>
       <td>${fx.length ? fx.map(d => WDs[d]).join('・') : dash}</td>
       <td>${c.公休数 !== undefined && c.公休数 !== '' ? esc(c.公休数) + '日' : dash}</td>
@@ -166,9 +166,7 @@ async function rpCondSave(i, fn) {
 }
 function rpCondSet(i, key, val) { return rpCondSave(i, c => { c[key] = val; }); }
 function rpCondRun(i, key) { return rpCondSave(i, c => condRunApply(c, key)); }
-function rpCondSat(i, off) {
-  return rpCondSave(i, c => { const k = c.固定休.indexOf(6); if (off && k < 0) c.固定休.push(6); if (!off && k >= 0) c.固定休.splice(k, 1); });
-}
+function rpCondSat(i, key) { return rpCondSave(i, c => condSatApply(c, key)); }
 
 // ---------- 番の組み方（早番・遅番以外）・休みの前後 ----------
 function comboHTML(pats) {

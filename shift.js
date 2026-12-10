@@ -620,7 +620,7 @@ function condSheetHTML() {
       <div class="field"><label>連勤</label>
         <select class="input" onchange="condEdit(()=>condRunApply(S.sheet.c,this.value))">${condRunOptions(c)}</select></div>
       <div class="field"><label>土曜出勤</label>
-        <div class="seg">${[['あり', false], ['なし（土曜は休み）', true]].map(([l, off]) => `<button class="chip ${c.固定休.includes(6) === off ? 'on' : ''}" onclick="condEdit(()=>{const a=S.sheet.c.固定休;const k=a.indexOf(6);if(${off}&&k<0)a.push(6);if(!${off}&&k>=0)a.splice(k,1)})">${l}</button>`).join('')}</div></div>
+        <select class="input" onchange="condEdit(()=>condSatApply(S.sheet.c,this.value))">${condSatOptions(c)}</select></div>
     </div>
     <div class="field"><label>固定休の曜日</label>
       <div class="chips">${WD_S.map((w, i) => `<button class="chip ${c.固定休.includes(i) ? 'on' : ''}" onclick="condEdit(()=>{const a=S.sheet.c.固定休;const k=a.indexOf(${i});k<0?a.push(${i}):a.splice(k,1)})">${w}</button>`).join('')}</div></div>
@@ -650,7 +650,8 @@ function condRunOptions(c) {
   const key = condRunKey(c || {});
   const opts = [['', `全体のルールどおり（${g}連勤まで）`]];
   if (g < 6) opts.push(['h6', '6連勤もOK']);
-  opts.push(['s5', '連勤は少なめに（5連勤以上はなるべく作らない）'], ['s4', '連勤はできるだけ短く（4連勤以上はなるべく作らない）']);
+  opts.push(['s4', '連勤はできるだけ短く（4連勤以上はなるべく作らない）']);
+  if (key === 's5') opts.push(['s5', '5連勤以上はなるべく作らない（以前の設定）']);
   if (key && !opts.some(o => o[0] === key)) opts.push([key, `${key.slice(1)}連勤まで`]);
   return opts.map(([v, l]) => `<option value="${v}" ${v === key ? 'selected' : ''}>${l}</option>`).join('');
 }
@@ -659,9 +660,20 @@ function condRunApply(c, key) {
   if (key[0] === 'h') c.連勤上限 = Number(key.slice(1));
   if (key[0] === 's') c.連勤配慮 = Number(key.slice(1));
 }
+// 土曜出勤：気持ちの強さで選ぶ。'off' は固定休の土曜と同じ。多め・少なめは自動作成で土曜の休みの入れ方を変える
+const SAT_OPTS = [['', 'ふつう'], ['多め', '土曜出勤OK（多めでもよい）'], ['少なめ', '土曜はなるべく休みたい'], ['off', '土曜は毎週休み']];
+function condSatKey(c) { return (c.固定休 || []).includes(6) ? 'off' : (c.土曜出勤 || ''); }
+function condSatOptions(c) { const k = condSatKey(c); return SAT_OPTS.map(([v, l]) => `<option value="${v}" ${v === k ? 'selected' : ''}>${l}</option>`).join(''); }
+function condSatApply(c, key) {
+  c.固定休 = (c.固定休 || []).filter(d => d !== 6);
+  delete c.土曜出勤;
+  if (key === 'off') c.固定休.push(6);
+  else if (key) c.土曜出勤 = key;
+}
+function condSatLabel(c) { const k = condSatKey(c); return k ? (SAT_OPTS.find(o => o[0] === k) || [])[1] : ''; }
 function condRunLabel(c) {
   const k = condRunKey(c);
-  return k === 's4' ? '連勤はできるだけ短く' : k === 's5' ? '連勤は少なめに' : k === 'h6' ? '6連勤もOK' : k ? k.slice(1) + '連勤まで' : '';
+  return k === 's4' ? '連勤はできるだけ短く' : k === 's5' ? '5連勤以上はなるべく作らない' : k === 'h6' ? '6連勤もOK' : k ? k.slice(1) + '連勤まで' : '';
 }
 function readCondForm() {
   const c = S.sheet.c;
