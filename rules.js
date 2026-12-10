@@ -265,7 +265,7 @@ const ShiftRules = (() => {
         let worst = null, at = null;
         counts.forEach(x => {
           if (x.t < from || x.t + 30 > to) return;
-          const v = r.対象 === '保育士' ? x.c.H : r.対象 === '全職員' ? x.c.all : x.c.H + x.c.K + Math.min(x.c.M, 1);
+          const v = r.対象 === '保育士' ? x.c.H + Math.min(x.c.M, 1) : r.対象 === '全職員' ? x.c.all : x.c.H + x.c.K + Math.min(x.c.M, 1);
           if (v < want && (worst == null || v < worst)) { worst = v; at = x.t; }
         });
         if (worst != null) out.push({ level: lv, msg: `${fromMin(at)}ごろの${r.対象 || '保育従事者'}が${worst}名です（ルール：${r.開始}〜${r.終了}は${want}名以上）` });
@@ -283,13 +283,15 @@ const ShiftRules = (() => {
   let H_RATIO = 0.5;   // prepare() でルールから設定
   function slotCheck(c, need) {
     if (need <= 0) return { ok: true, slack: 99, problems: [] };
-    const total = c.H + c.K + Math.min(c.M, 1);
+    // みなし保育士（看護師・准看護師）は1名まで保育士として数える。2人目からは配置に数えない
+    const hEff = c.H + Math.min(c.M, 1);
+    const total = hEff + c.K;
     const problems = [];
     if (total < need) problems.push('保育従事者不足');
     const needH = Math.max(1, Math.ceil(need * H_RATIO - 1e-9));
-    if (c.H < needH) problems.push(H_RATIO > 0.5 ? `保育士が${Math.round(H_RATIO * 100)}%未満` : '保育士が半数未満');
+    if (hEff < needH) problems.push(H_RATIO > 0.5 ? `保育士が${Math.round(H_RATIO * 100)}%未満` : '保育士が半数未満');
     if (c.H < 1) problems.push('保育士不在');
-    const slack = Math.min(total - need, c.H - needH);
+    const slack = Math.min(total - need, hEff - needH);
     return { ok: problems.length === 0, slack, problems };
   }
 

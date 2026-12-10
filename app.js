@@ -864,7 +864,7 @@ function staffKasanToggle(btn, i) {
 // 配置基準での数え方：加算に入る人は数えない。ほかは職種から
 function staffPlaceNow(job) { return S.sheet && S.sheet.kasan && S.sheet.kasan.length ? '加算職員' : placeOfJob(job); }
 function placeLabel(p) {
-  return { 保育士: '保育士として数える', みなし保育士: '保育士とみなして数える', 子育て支援員: '保育従事者（子育て支援員）として数える', 加算職員: '数えない（加算に入る職員）' }[p] || '数えない';
+  return { 保育士: '保育士として数える', みなし保育士: '保育士とみなして数える（同じ時間帯に1名まで）', 子育て支援員: '保育従事者（子育て支援員）として数える', 加算職員: '数えない（加算に入る職員）' }[p] || '数えない';
 }
 function staffPlaceUpdate() {
   const el = document.getElementById('placeLabel'), j = document.getElementById('f_job');
@@ -902,7 +902,7 @@ function staffSheetHTML() {
       <div class="field"><label>並び順</label><input class="input" id="f_order" type="number" inputmode="numeric" value="${esc(s.並び順)}"></div>
     </div>
     ${s.id ? '' : `<div class="field"><label>最初のPIN（4〜8桁の数字・あとで本人が変更できます）</label><input class="input" id="f_pin" inputmode="numeric" maxlength="8" placeholder="空欄ならログインできません（あとで設定可）"></div>`}
-    <div class="note" style="margin-bottom:12px">配置基準での数え方：保育士は保育士、看護師・准看護師・みなし保育士は保育士とみなして数え、子育て支援員は保育従事者として数えます。保育補助・栄養士・調理師・調理補助・事務員・園長と、加算に入る職員は数えません。<br>権限：「作成者」は希望一覧・職員・設定を操作できます。</div>
+    <div class="note" style="margin-bottom:12px">配置基準での数え方：保育士は保育士、看護師・准看護師・みなし保育士は同じ時間帯に1名まで保育士とみなして数え（2人目からは数えません）、子育て支援員は保育従事者として数えます。保育補助・栄養士・調理師・調理補助・事務員・園長と、加算に入る職員は数えません。<br>権限：「作成者」は希望一覧・職員・設定を操作できます。</div>
     <button class="btn btn-green btn-block" id="staffSave" onclick="saveStaffForm()"><i class="ti ti-check"></i>保存</button>
     ${s.id ? `<div class="btn-row" style="margin-top:10px">
       <button class="btn btn-ghost" style="flex:1" onclick="openCondSheet('${esc(s.id)}')"><i class="ti ti-list-check"></i>個人条件</button>

@@ -568,7 +568,7 @@ function dayDetailHTML() {
     <div class="section-title" style="margin-top:12px"><i class="ti ti-coffee"></i>休憩の割り当て（参考）</div>
     <div class="chips" style="margin-bottom:12px">${br}</div>
     <div class="tbl-wrap" style="margin:0;max-height:none"><table class="tbl dd-tbl"><thead><tr><th>時刻</th><th>児童(推定)</th><th>必要</th><th>保育士</th><th>みなし</th><th>支援員</th><th>全職員</th><th>余裕</th><th>問題</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <div class="note" style="margin-top:8px">必要数＝年齢別の児童数（ルールの人数×登園率）から計算＋1（最低${ShiftRules.mergeRules(SH.data.rules).最低人数}名）。保育従事者＝保育士＋子育て支援員＋みなし保育士（1名まで）。余裕＝休憩などで抜けられる人数の目安。</div>`;
+    <div class="note" style="margin-top:8px">必要数＝年齢別の児童数（ルールの人数×登園率）から計算＋1（最低${ShiftRules.mergeRules(SH.data.rules).最低人数}名）。保育従事者＝保育士＋子育て支援員＋みなし保育士（1名まで）。みなし保育士は1名まで保育士の数（半数以上）にも入れ、2人目からは数えません。余裕＝休憩などで抜けられる人数の目安。</div>`;
 }
 
 // ---------- 書き出し ----------
