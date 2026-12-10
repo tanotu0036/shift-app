@@ -222,6 +222,7 @@ function render() {
   const titles = { request: 'シフト希望', overview: '希望一覧', staff: '職員', settings: '設定', shift: 'シフト表', rules: 'シフト作成ルール' };
   app.classList.toggle('wide', S.nav === 'shift' || S.nav === 'rules');
   app.classList.add('in');
+  app.classList.toggle('no-nav', !isCreator());   // 職員は希望を出すだけなので、下のタブは出さない
   // 描き直してもスクロール位置が戻らないように保存しておく
   const prev = $('#main');
   const keep = prev && prev.dataset.nav === S.nav ? prev.scrollTop : 0;
@@ -239,10 +240,17 @@ function hdrHTML(title) {
     ? `<select onchange="switchGarden(this.value)">${gardens.map(g => `<option ${g === S.garden ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>`
     : (S.garden ? `<span style="font-size:12px;opacity:.9">${esc(S.garden)}</span>` : '');
   const mock = USE_MOCK ? '<span class="mock-badge">テスト</span>' : '';
-  return `<div class="hdr"><div class="hdr-title"><i class="ti ti-calendar-time"></i><span>${esc(title)}</span>${mock}</div>${gsel}</div>`;
+  // 職員（タブなし）：右上に「色・設定」ボタン。設定画面では「戻る」
+  const staffBtn = S.boot && !isCreator()
+    ? (S.nav === 'settings'
+      ? `<button class="hdr-btn" onclick="go('request')"><i class="ti ti-arrow-left"></i>戻る</button>`
+      : `<button class="hdr-btn" onclick="go('settings')"><i class="ti ti-palette"></i>色・設定</button>`)
+    : '';
+  return `<div class="hdr"><div class="hdr-title"><i class="ti ti-calendar-time"></i><span>${esc(title)}</span>${mock}</div>${gsel}${staffBtn}</div>`;
 }
 
 function navHTML() {
+  if (!isCreator()) return '';
   const items = [['request', 'ti-calendar-heart', '希望提出']];
   if (isCreator()) items.push(['overview', 'ti-table', '希望一覧'], ['shift', 'ti-calendar-stats', 'シフト表'], ['staff', 'ti-users', '職員'], ['rules', 'ti-adjustments', 'ルール']);
   items.push(['settings', 'ti-settings', '設定']);

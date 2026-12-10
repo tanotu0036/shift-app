@@ -6,7 +6,7 @@
 <title>保育園 シフト</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
-<script src="themes.js?v=52"></script>
+<script src="themes.js?v=53"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
@@ -30,6 +30,8 @@ button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit
 .hdr-title span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hdr select{background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:var(--r-sm);padding:4px 6px}
 .hdr select option{color:var(--tx)}
+.hdr-btn{display:flex;align-items:center;gap:4px;background:rgba(255,255,255,.18);color:inherit;border:1px solid rgba(255,255,255,.45);border-radius:20px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;flex-shrink:0}
+.hdr-btn i{font-size:16px}
 .mock-badge{background:var(--gd);color:#fff;font-size:10px;font-weight:700;border-radius:4px;padding:2px 6px}
 .main{flex:1;overflow-y:auto;padding-bottom:20px;-webkit-overflow-scrolling:touch}
 .bottom-nav{height:var(--nav-h);background:var(--bg2);border-top:0.5px solid var(--br);display:flex;flex-shrink:0}
@@ -397,6 +399,9 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
   #app.in .nav-btn:hover{background:var(--bg3)}
   #app.in .nav-btn.active{background:var(--rd-l)}
   #app.in .main{grid-column:2;grid-row:2;min-width:0}
+  #app.in.no-nav{grid-template-columns:1fr}
+  #app.in.no-nav .hdr{grid-column:1}
+  #app.in.no-nav .main{grid-column:1}
   .page-narrow{max-width:900px}
   .palette{left:176px;bottom:0}
   .toast{bottom:30px}
@@ -446,11 +451,11 @@ html.themed .tbl td.c-paid{color:var(--paid,#3E9B5F)}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=52"></script>
-<script src="mock.js?v=52"></script>
-<script src="api.js?v=52"></script>
-<script src="app.js?v=52"></script>
-<script src="shift.js?v=52"></script>
-<script src="rulespage.js?v=52"></script>
+<script src="rules.js?v=53"></script>
+<script src="mock.js?v=53"></script>
+<script src="api.js?v=53"></script>
+<script src="app.js?v=53"></script>
+<script src="shift.js?v=53"></script>
+<script src="rulespage.js?v=53"></script>
 </body>
 </html>
