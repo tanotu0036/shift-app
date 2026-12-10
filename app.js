@@ -657,7 +657,8 @@ const STAFF_KEYS = {
   name: /職員名|氏名|名前|お名前|スタッフ|name/i,
   job: /職種|資格|役職|職名/,
   place: /配置区分/,
-  cls: /クラス|担当|組/,
+  cls: /クラス|担当|組|所属/,
+  garden: /^園$|園名|施設|事業所/,
   emp: /雇用|勤務形態|形態|常勤|パート/,
 };
 function openStaffCSV() { S.sheet = { type: 'staffcsv', rows: null, files: [] }; render(); }
@@ -678,6 +679,7 @@ function notPersonName(s) {
   if (!s) return true;
   const gardens = ['西新', '原', 'たの津', 'ちくし野'].concat(S.boot.gardens || []);
   if (gardens.includes(s) || gardens.some(g => s === g + '園' || s === g + '保育園')) return true;
+  if (/\d/.test(s) || /管理者|事務局|共用|ゲスト|テスト/.test(s)) return true;   // うみ1 などのクラス用・共用アカウント
   if (/保育園|保育所|こども園|園$|組$|クラス|歳児|^\d+[歳才]|[歳才]$|乳児|幼児|フリー|合計|小計|^計$|^No\.?\d*$|^\d+$/i.test(s)) return true;
   const kids = (((typeof RP !== 'undefined' && RP.r) || S.boot.rules || {}).児童 || []).map(k => String(k.クラス || '').replace(/\s+/g, ''));
   if (kids.includes(s)) return true;
@@ -702,6 +704,7 @@ function staffRowsFromTable(table) {
     body = table;
   }
   const col = re => header.findIndex(h => re.test(h) && !/園名|^園$/.test(h));
+  const gi = header.findIndex(h => STAFF_KEYS.garden.test(h));
   const ci = { name: header.findIndex(nameHead), job: col(STAFF_KEYS.job), place: col(STAFF_KEYS.place), cls: col(STAFF_KEYS.cls), emp: col(STAFF_KEYS.emp) };
   if (ci.name < 0) ci.name = 0;
   const have = new Set((S.boot.staff || []).map(s => s.職員名.replace(/\s+/g, '')));
@@ -710,8 +713,11 @@ function staffRowsFromTable(table) {
     const g = i => (i >= 0 && r[i] != null ? String(r[i]).trim() : '');
     const name = g(ci.name).replace(/[\s　]+/g, ' ').trim();
     if (!name || notPersonName(name)) return null;   // 園名・クラス名・見出しの行は読まない
+    if (gi >= 0 && g(gi) && !g(gi).includes(S.garden)) return null;   // ほかの園の人は読まない
     const key = name.replace(/\s+/g, '');
-    const dup = have.has(key) || seen.has(key); seen.add(key);
+    if (seen.has(key)) return null;   // 同じ人の2行目以降（日ごとの記録など）は1人にまとめる
+    seen.add(key);
+    const dup = have.has(key);
     let job = g(ci.job), cls = g(ci.cls), emp = g(ci.emp);
     // 見出しがないとき：名前以外のセルの中身から推測（園名・番号は使わない）
     if (hi < 0) r.map(x => String(x || '').trim()).filter((x, i) => x && i !== ci.name).forEach(x => {
@@ -728,6 +734,7 @@ async function staffCSVRead(files) {
   if (!files || !files.length) return;
   let rows = [];
   for (const f of files) rows = rows.concat(staffRowsFromTable(parseCSVText(decodeCSV(await f.arrayBuffer()))));
+  rows.sort((a, b) => (a.dup ? 1 : 0) - (b.dup ? 1 : 0));   // まだ登録していない人を上に
   S.sheet.rows = rows; S.sheet.files = [...files].map(f => f.name);
   if (!rows.length) toast('職員名を読み取れませんでした');
   render();
@@ -755,10 +762,10 @@ function staffCSVHTML() {
   const txt = (i, key, ph) => `<input class="input" value="${esc(rows[i][key])}" placeholder="${ph || ''}" onchange="S.sheet.rows[${i}].${key}=this.value">`;
   const body = rows.map((r, i) => `<tr class="${r.on ? '' : 'sc-off'}">
       <td><input type="checkbox" ${r.on ? 'checked' : ''} onchange="S.sheet.rows[${i}].on=this.checked;render()"></td>
-      <td>${txt(i, '職員名')}${r.dup ? '<div class="muted" style="font-size:11px">登録済み・重複</div>' : ''}</td>
+      <td>${txt(i, '職員名')}${r.dup ? '<div class="muted" style="font-size:11px">登録済み</div>' : ''}</td>
       <td>${txt(i, '職種名', '例：保育士')}</td><td>${sel(i, '配置区分', P)}</td><td>${txt(i, '担当クラス')}</td><td>${sel(i, '雇用形態', ['常勤', 'パート'])}</td></tr>`).join('');
   return head + `
-    <div class="rp-inline" style="margin-bottom:8px"><b>${rows.length}人</b><span class="muted">${esc(sh.files.join('、'))}</span><span class="sh-spacer"></span>
+    <div class="rp-inline" style="margin-bottom:8px"><b>${rows.length}人</b><span>（新しい人 ${rows.filter(r => !r.dup).length}人・登録済み ${rows.filter(r => r.dup).length}人）</span><span class="muted">${esc(sh.files.join('、'))}</span><span class="sh-spacer"></span>
       <button class="btn btn-ghost btn-sm" onclick="S.sheet.rows=null;render()">読み直す</button></div>
     <div class="note" style="margin-bottom:8px">配置区分と雇用形態は職種などから推測しています。違うところは直してください。すでに登録されている名前はチェックを外しています。権限は「職員」、PINは未設定で登録されます（あとで職員ごとに設定）。</div>
     <div class="tbl-wrap" style="max-height:52vh"><table class="rp-tbl sc-tbl"><thead><tr><th></th><th>職員名</th><th>職種名</th><th>配置区分</th><th>担当クラス</th><th>雇用形態</th></tr></thead><tbody>${body}</tbody></table></div>
