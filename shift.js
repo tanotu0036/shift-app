@@ -616,11 +616,16 @@ function condSheetHTML() {
     <div class="field"><label>入れる番（えらばなければ8時間の番すべて）</label>
       <div class="chips">${pats.map((p, i) => `<button class="chip ${c.入れる番.includes(p.記号) ? 'on' : ''}" onclick="condTogglePat(${i})">${esc(p.記号)}</button>`).join('')}</div>
       <div class="note" style="margin-top:4px">例：調理は「3」だけ、短時間パートは「6(6h)」だけ、遅番ができない人は7・8・9をはずす。</div></div>
+    <div class="grid2">
+      <div class="field"><label>6連勤</label>
+        <select class="input" onchange="condEdit(()=>{S.sheet.c.連勤上限=this.value===''?'':Number(this.value)})">${condRunOptions(c.連勤上限)}</select></div>
+      <div class="field"><label>土曜出勤</label>
+        <div class="seg">${[['あり', false], ['なし（土曜は休み）', true]].map(([l, off]) => `<button class="chip ${c.固定休.includes(6) === off ? 'on' : ''}" onclick="condEdit(()=>{const a=S.sheet.c.固定休;const k=a.indexOf(6);if(${off}&&k<0)a.push(6);if(!${off}&&k>=0)a.splice(k,1)})">${l}</button>`).join('')}</div></div>
+    </div>
     <div class="field"><label>固定休の曜日</label>
       <div class="chips">${WD_S.map((w, i) => `<button class="chip ${c.固定休.includes(i) ? 'on' : ''}" onclick="condEdit(()=>{const a=S.sheet.c.固定休;const k=a.indexOf(${i});k<0?a.push(${i}):a.splice(k,1)})">${w}</button>`).join('')}</div></div>
     <div class="grid2">
       <div class="field"><label>公休数（この人だけ違う場合）</label>${num('c_off', c.公休数, '月の設定どおり')}</div>
-      <div class="field"><label>連勤の上限（日）</label>${num('c_run', c.連勤上限, 'ルールどおり')}</div>
       <div class="field"><label>月の労働時間の下限</label>${num('c_hmin', c.月時間下限, '例：126（社保）')}</div>
       <div class="field"><label>月の労働時間の上限</label>${num('c_hmax', c.月時間上限)}</div>
       <div class="field"><label>時給（円）</label>${num('c_wage', c.時給)}</div>
@@ -632,10 +637,17 @@ function condSheetHTML() {
       <div class="note" style="margin-top:4px">シフト表で名前の横に <i class="ti ti-notes"></i> が付き、その人のマスを選ぶと表示されます（自動のチェックはしません）。</div></div>
     <button class="btn btn-green btn-block" id="condSave" onclick="saveCondForm()"><i class="ti ti-check"></i>保存</button>`;
 }
+// 6連勤のあり・なし（＝この人の連勤の上限）の選択肢
+function condRunOptions(cur) {
+  const g = Number(((typeof RP !== 'undefined' && RP.r) || S.boot.rules || {}).連勤上限) || 5;
+  const opts = [['', `全体のルールどおり（${g}連勤まで）`], [6, '6連勤あり（6連勤まで）'], [5, '6連勤なし（5連勤まで）']];
+  if (cur !== '' && cur != null && ![5, 6].includes(Number(cur))) opts.push([Number(cur), `${cur}連勤まで`]);
+  return opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(cur == null ? '' : cur) ? 'selected' : ''}>${l}</option>`).join('');
+}
 function readCondForm() {
   const c = S.sheet.c;
   const v = id => { const el = document.getElementById(id); return el && el.value !== '' ? Number(el.value) : ''; };
-  c.公休数 = v('c_off'); c.連勤上限 = v('c_run'); c.月時間下限 = v('c_hmin'); c.月時間上限 = v('c_hmax'); c.時給 = v('c_wage'); c.月給与上限 = v('c_smax');
+  c.公休数 = v('c_off'); c.月時間下限 = v('c_hmin'); c.月時間上限 = v('c_hmax'); c.時給 = v('c_wage'); c.月給与上限 = v('c_smax');
   const memo = document.getElementById('c_memo'); if (memo) c.メモ = memo.value.trim();
   Object.keys(c).forEach(k => { if (c[k] === '') delete c[k]; });
   return c;

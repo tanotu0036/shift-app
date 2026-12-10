@@ -640,9 +640,10 @@ function condSummary(sid) {
   if (!c) return '';
   const out = [];
   if (c.入れる番 && c.入れる番.length) out.push(c.入れる番.join('・') + 'のみ');
-  if (c.固定休 && c.固定休.length) out.push(c.固定休.map(i => WD[i]).join('') + '曜休み');
+  if ((c.固定休 || []).includes(6)) out.push('土曜出勤なし');
+  const fx = (c.固定休 || []).filter(i => i !== 6); if (fx.length) out.push(fx.map(i => WD[i]).join('') + '曜休み');
   if (c.公休数 !== undefined) out.push('公休' + c.公休数 + '日');
-  if (c.連勤上限) out.push(c.連勤上限 + '連勤まで');
+  if (c.連勤上限) out.push(Number(c.連勤上限) === 6 ? '6連勤あり' : Number(c.連勤上限) === 5 ? '6連勤なし' : c.連勤上限 + '連勤まで');
   if (c.月時間下限) out.push(c.月時間下限 + 'h以上');
   if (c.月時間上限) out.push(c.月時間上限 + 'h以下');
   if (c.月給与上限) out.push('月' + Number(c.月給与上限).toLocaleString() + '円まで');

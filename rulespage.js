@@ -66,12 +66,15 @@ function rulesPageHTML() {
   const time = (path, val) => `<input class="input" type="time" value="${esc(val || '')}" onchange="rpSet('${path}', this.value)">`;
   const wdChips = (path, arr) => `<div class="chips">${WD_S.map((w, i) => `<button class="chip chip-sm ${(arr || []).includes(i) ? 'on' : ''}" onclick="rpToggle('${path}', ${i})">${w}</button>`).join('')}</div>`;
 
+  const tab = RP.tab || '全体';
   const head = `<div class="rp-bar">
     <div class="rp-title"><i class="ti ti-adjustments"></i>シフト作成ルール（${esc(S.garden)}）</div>
+    <div class="rp-tabs">${[['全体', 'ti-building'], ['個人', 'ti-user']].map(([t, ic]) => `<button class="rp-tab ${tab === t ? 'on' : ''}" onclick="RP.tab='${t}';render();scrollTo(0,0)"><i class="ti ${ic}"></i>${t}</button>`).join('')}</div>
     <span class="sh-spacer"></span>
     ${RP.dirty ? '<span class="muted">保存していない変更があります</span>' : ''}
-    <button class="btn ${RP.dirty ? 'btn-primary' : 'btn-ghost'}" id="rpSave" onclick="rpSave()"><i class="ti ti-device-floppy"></i>${RP.dirty ? '保存する' : '保存済み'}</button>
+    ${tab === '全体' || RP.dirty ? `<button class="btn ${RP.dirty ? 'btn-primary' : 'btn-ghost'}" id="rpSave" onclick="rpSave()"><i class="ti ti-device-floppy"></i>${RP.dirty ? '保存する' : '保存済み'}</button>` : '<span class="muted">個人の設定は、変えるとすぐ保存されます</span>'}
   </div>`;
+  if (tab === '個人') return `<div class="rp">${head}${personalHTML(pats)}</div>`;
 
   const basic = `<div class="rp-card"><h4><i class="ti ti-clock"></i>開所時間・休園日</h4>
     <div class="rp-form">
@@ -117,6 +120,53 @@ function rulesPageHTML() {
       <textarea class="input rp-memo" placeholder="例：&#10;・4月は新入園児が慣れるまで0歳に保育士を1名多くつける&#10;・Aさんは第2・第4土曜は休み&#10;・行事の前日は全員出勤" oninput="rpSet('ルールメモ', this.value)">${esc(r.ルールメモ || '')}</textarea>
       <div class="note">ここに書いたルールは、シフト表の上に表示されます（自動のチェックはしません）。上の「細かいルール」で表せないものを書いてください。</div></div>
   </div>`;
+}
+
+// ---------- 個人の設定（一覧で見る・その場で変える） ----------
+function personalHTML(pats) {
+  const staff = S.boot.staff || [], conds = S.boot.conds || {};
+  const WDs = ['日', '月', '火', '水', '木', '金', '土'];
+  const rows = staff.map((st, i) => {
+    const c = Object.assign({ 入れる番: [], 固定休: [] }, conds[st.id] || {});
+    const satOff = c.固定休.includes(6);
+    const fx = c.固定休.filter(d => d !== 6);
+    const memo = (c.メモ || '').trim();
+    const dash = '<span class="muted">—</span>';
+    return `<tr>
+      <td class="pc-name"><b>${esc(st.職員名)}</b><div class="muted">${esc([st.配置区分, st.雇用形態].filter(Boolean).join('・'))}</div></td>
+      <td><select class="input" onchange="rpCondSet(${i},'連勤上限',this.value===''?'':Number(this.value))">${condRunOptions(c.連勤上限)}</select></td>
+      <td><select class="input" onchange="rpCondSat(${i},this.value==='off')"><option value="on" ${satOff ? '' : 'selected'}>あり</option><option value="off" ${satOff ? 'selected' : ''}>なし（休み）</option></select></td>
+      <td>${c.入れる番.length ? esc(c.入れる番.join('・')) : '<span class="muted">すべて</span>'}</td>
+      <td>${fx.length ? fx.map(d => WDs[d]).join('・') : dash}</td>
+      <td>${c.公休数 !== undefined && c.公休数 !== '' ? esc(c.公休数) + '日' : dash}</td>
+      <td>${c.月時間下限 || c.月時間上限 ? `${c.月時間下限 ? esc(c.月時間下限) + 'h〜' : '〜'}${c.月時間上限 ? esc(c.月時間上限) + 'h' : ''}` : dash}</td>
+      <td>${c.月給与上限 ? Number(c.月給与上限).toLocaleString() + '円まで' : dash}</td>
+      <td class="pc-memo" title="${esc(memo)}">${memo ? esc(memo) : dash}</td>
+      <td><button class="btn btn-ghost btn-sm" onclick="openCondSheet('${esc(st.id)}')"><i class="ti ti-pencil"></i>くわしく</button></td></tr>`;
+  }).join('');
+  return `<div class="rp-card"><h4><i class="ti ti-users"></i>職員ごとの設定（${staff.length}人）</h4>
+    <div class="note" style="margin-bottom:8px">「6連勤」「土曜出勤」はこの表で変えられます（すぐ保存）。入れる番・固定休・時間・給与・この人のルールは「くわしく」から変えます。</div>
+    <div class="tbl-wrap"><table class="rp-tbl pc-tbl"><thead><tr><th>職員</th><th>6連勤</th><th>土曜出勤</th><th>入れる番</th><th>固定休</th><th>公休数</th><th>月の労働時間</th><th>給与の上限</th><th>この人のルール</th><th></th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="10" class="muted">職員がいません</td></tr>'}</tbody></table></div></div>`;
+}
+async function rpCondSave(i, fn) {
+  const st = (S.boot.staff || [])[i]; if (!st) return;
+  const conds = S.boot.conds = S.boot.conds || {};
+  const c = JSON.parse(JSON.stringify(Object.assign({ 入れる番: [], 固定休: [] }, conds[st.id] || {})));
+  fn(c);
+  Object.keys(c).forEach(k => { if (c[k] === '') delete c[k]; });
+  const prev = conds[st.id];
+  conds[st.id] = c;   // 先に反映（続けて変えても前の変更が消えないように）
+  try {
+    await ShiftAPI.saveCond(st.id, c);
+    if (SH.data) { (SH.data.conds = SH.data.conds || {})[st.id] = c; reEval(); }
+    toast(`${st.職員名}さんの設定を保存しました`);
+  } catch (e) { conds[st.id] = prev; handleError(e); }
+  render();
+}
+function rpCondSet(i, key, val) { return rpCondSave(i, c => { c[key] = val; }); }
+function rpCondSat(i, off) {
+  return rpCondSave(i, c => { const k = c.固定休.indexOf(6); if (off && k < 0) c.固定休.push(6); if (!off && k >= 0) c.固定休.splice(k, 1); });
 }
 
 // ---------- 番の組み方（早番・遅番以外）・休みの前後 ----------
