@@ -174,7 +174,7 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .issue:hover{background:var(--bg3)}
 .sh-wrap{max-height:none;margin-bottom:6px}
 .sh-tbl{font-size:12px}
-.sh-tbl th,.sh-tbl td{min-width:28px;height:28px;padding:2px 3px}
+.sh-tbl th,.sh-tbl td{min-width:28px;height:28px;padding:2px 3px;border-right:1px solid rgba(70,60,45,.2);border-bottom:1px solid rgba(70,60,45,.2)}
 .sh-tbl thead th{line-height:1.15}
 /* 休園日（日曜・祝日など）の列は、クラスの色を重ねず濃いめのピンクで目立たせる */
 .sh-tbl .closed{background:#F2C3B4}
@@ -192,7 +192,7 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .cls-color{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
 .cls-color input[type=color]{width:34px;height:26px;padding:0;border:1px solid var(--br2);border-radius:6px;background:none;cursor:pointer}
 /* クラスの色：番のマスにうすく重ねる（土曜・休園日の色は下に残る） */
-.sh-tbl tr.cc-row td.cell{background-image:linear-gradient(color-mix(in srgb,var(--cc) 55%,transparent),color-mix(in srgb,var(--cc) 55%,transparent))}
+.sh-tbl tr.cc-row td.cell{background-image:linear-gradient(color-mix(in srgb,var(--cc) 80%,transparent),color-mix(in srgb,var(--cc) 80%,transparent))}
 .order-row{cursor:grab;gap:8px}
 .order-row.dragging{opacity:.4}
 .sh-tbl td.cell{cursor:pointer;position:relative;font-weight:700}
@@ -378,11 +378,11 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=37"></script>
-<script src="mock.js?v=37"></script>
-<script src="api.js?v=37"></script>
-<script src="app.js?v=37"></script>
-<script src="shift.js?v=37"></script>
-<script src="rulespage.js?v=37"></script>
+<script src="rules.js?v=38"></script>
+<script src="mock.js?v=38"></script>
+<script src="api.js?v=38"></script>
+<script src="app.js?v=38"></script>
+<script src="shift.js?v=38"></script>
+<script src="rulespage.js?v=38"></script>
 </body>
 </html>
