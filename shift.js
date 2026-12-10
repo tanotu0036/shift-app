@@ -642,13 +642,14 @@ function condSheetHTML() {
 function condRunKey(c) {
   if (Number(c.連勤配慮) === 4) return 's4';
   if (Number(c.連勤配慮) === 5) return 's5';
-  if (c.連勤上限 !== '' && c.連勤上限 != null) return 'h' + Number(c.連勤上限);
+  const g = Number(((typeof RP !== 'undefined' && RP.r) || S.boot.rules || {}).連勤上限) || 5;
+  if (c.連勤上限 !== '' && c.連勤上限 != null && Number(c.連勤上限) !== g) return 'h' + Number(c.連勤上限);   // ふつうと同じ上限は空欄で表示
   return '';
 }
 function condRunOptions(c) {
   const g = Number(((typeof RP !== 'undefined' && RP.r) || S.boot.rules || {}).連勤上限) || 5;
   const key = condRunKey(c || {});
-  const opts = [['', `ふつう（${g}連勤まで）`]];
+  const opts = [['', '']];   // 空欄＝指定なし（5連勤まで）
   if (g < 6) opts.push(['h6', '6連勤もOK']);
   opts.push(['s4', '連勤は避けたい']);
   if (key === 's5') opts.push(['s5', '5連勤以上はなるべく作らない（以前の設定）']);
@@ -661,7 +662,7 @@ function condRunApply(c, key) {
   if (key[0] === 's') c.連勤配慮 = Number(key.slice(1));
 }
 // 土曜出勤：気持ちの強さで選ぶ。'off' は固定休の土曜と同じ。多め・少なめは自動作成で土曜の休みの入れ方を変える
-const SAT_OPTS = [['', 'ふつう'], ['多め', '土曜出勤OK（多めでもよい）'], ['少なめ', '土曜はなるべく休みたい'], ['off', '土曜は毎週休み']];
+const SAT_OPTS = [['', ''], ['多め', '土曜出勤OK（多めでもよい）'], ['少なめ', '土曜はなるべく休みたい'], ['off', '土曜は毎週休み']];
 function condSatKey(c) { return (c.固定休 || []).includes(6) ? 'off' : (c.土曜出勤 || ''); }
 function condSatOptions(c) { const k = condSatKey(c); return SAT_OPTS.map(([v, l]) => `<option value="${v}" ${v === k ? 'selected' : ''}>${l}</option>`).join(''); }
 function condSatApply(c, key) {
