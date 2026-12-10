@@ -24,6 +24,7 @@ async function loadShift() {
   if (!SH.month) { render(); return; }
   try {
     const d = await ShiftAPI.get(S.garden, SH.month);
+    d.staff = activeStaff(d.staff, d.conds || {});   // 休職中の人は出さない
     SH.data = d;
     SH.cells = {};
     d.staff.forEach(s => SH.cells[s.id] = {});

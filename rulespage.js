@@ -127,6 +127,7 @@ function personalHTML(pats) {
   const staff = S.boot.staff || [], conds = S.boot.conds || {};
   const WDs = ['日', '月', '火', '水', '木', '金', '土'];
   const rows = staff.map((st, i) => {
+    if (onLeave(st.id, conds)) return "";   // 休職中の人は出さない
     const c = Object.assign({ 入れる番: [], 固定休: [] }, conds[st.id] || {});
     const satOff = c.固定休.includes(6);
     const fx = c.固定休.filter(d => d !== 6);

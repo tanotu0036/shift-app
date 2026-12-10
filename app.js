@@ -485,7 +485,7 @@ async function submitRequests() {
 async function loadOverview() {
   S.ov.data = null; render();
   if (!S.ov.month) { render(); return; }
-  try { S.ov.data = await RequestAPI.overview(S.garden, S.ov.month); }
+  try { S.ov.data = await RequestAPI.overview(S.garden, S.ov.month); S.ov.data.staff = activeStaff(S.ov.data.staff); }
   catch (e) { handleError(e); }
   render();
 }
@@ -724,9 +724,13 @@ async function staffDeleteSelected() {
   } catch (e) { handleError(e); toast(`${ok}人まで削除しました`); S.staffSel = ids.slice(ok); }
   await loadBoot(); render();
 }
+// 休職中（産休・育休など）：個人条件の「休職」。シフト表・希望一覧・ルールの個人に出さない
+function onLeave(id, conds) { return !!(((conds || S.boot.conds || {})[id] || {}).休職); }
+function activeStaff(list, conds) { return (list || []).filter(s => !onLeave(s.id, conds)); }
 function staffHTML() {
   if (Array.isArray(S.staffOrder)) return staffOrderHTML();
-  const list = S.boot.staff || [];
+  const all = S.boot.staff || [];
+  const list = activeStaff(all).concat(all.filter(s => onLeave(s.id)));
   const sel = Array.isArray(S.staffSel) ? S.staffSel : null;
   const rows = list.map(s => sel ? `<div class="row tap ${sel.includes(s.id) ? 'row-sel' : ''}" ${canDeleteStaff(s) ? `onclick="staffSelToggle('${esc(s.id)}')"` : 'style="opacity:.5"'}>
       <input type="checkbox" ${sel.includes(s.id) ? 'checked' : ''} ${canDeleteStaff(s) ? '' : 'disabled'} style="width:18px;height:18px;pointer-events:none">
@@ -736,11 +740,11 @@ function staffHTML() {
       <div class="row-main"><div class="row-title">${esc(s.職員名)} ${s.権限 !== '職員' ? `<span class="badge b-role">${esc(s.権限)}</span>` : ''}</div>
       <div class="row-sub">${esc([s.職種名, staffPlaceText(s), s.担当クラス, s.雇用形態].filter(Boolean).join('・'))}</div>
       ${condSummary(s.id) ? `<div class="row-sub" style="color:var(--bl)"><i class="ti ti-list-check"></i> ${esc(condSummary(s.id))}</div>` : ''}</div>
-      ${s.PIN設定済み ? '' : '<span class="badge b-open">PIN未設定</span>'}
+      ${onLeave(s.id) ? '<span class="badge b-leave">休職中</span>' : ''}${s.PIN設定済み ? '' : '<span class="badge b-open">PIN未設定</span>'}
       <i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`).join('');
   return `<div class="page-narrow">
     <div class="section" style="display:flex;justify-content:space-between;align-items:center">
-      <div class="section-title" style="margin:0"><i class="ti ti-users"></i>${esc(S.garden)}の職員（${list.length}人）</div>
+      <div class="section-title" style="margin:0"><i class="ti ti-users"></i>${esc(S.garden)}の職員（${list.length}人${list.length - activeStaff(all).length ? `・うち休職中${list.length - activeStaff(all).length}人` : ''}）</div>
       ${sel ? `<div class="btn-row"><button class="btn btn-ghost btn-sm" onclick="staffSelAll()"><i class="ti ti-checks"></i>すべて選ぶ／外す</button>
         <button class="btn btn-ghost btn-sm" onclick="S.staffSel=null;render()">やめる</button>
         <button class="btn btn-danger btn-sm" onclick="staffDeleteSelected()" ${sel.length ? '' : 'disabled'}><i class="ti ti-trash"></i>${sel.length}人を削除</button></div>`
@@ -982,7 +986,8 @@ function staffPlaceText(s) {
 function openStaffSheet(id) {
   const s = id ? (S.boot.staff || []).find(x => x.id === id) : null;
   const kasan = ((id && (S.boot.conds || {})[id]) || {}).加算 || [];
-  S.sheet = { type: 'staff', kasan: kasan.slice(), kasan0: JSON.stringify(kasan), s: s ? Object.assign({}, s) : { 園: S.garden, 配置区分: '保育士', 権限: '職員', 雇用形態: '常勤', 並び順: String((S.boot.staff || []).length + 1) } };
+  const leave = !!(((id && (S.boot.conds || {})[id]) || {}).休職);
+  S.sheet = { type: 'staff', kasan: kasan.slice(), kasan0: JSON.stringify(kasan), leave, leave0: leave, s: s ? Object.assign({}, s) : { 園: S.garden, 配置区分: '保育士', 権限: '職員', 雇用形態: '常勤', 並び順: String((S.boot.staff || []).length + 1) } };
   render();
 }
 
@@ -998,6 +1003,8 @@ function staffSheetHTML() {
       <div class="field"><label>職種</label>${jobSelect(`id="f_job" onchange="staffPlaceUpdate()"`, s.職種名 || '保育士')}</div>
       <div class="field"><label>配置基準での数え方（職種と加算から自動）</label><div class="place-label" id="placeLabel">${esc(placeLabel(staffPlaceNow(s.職種名 || '保育士')))}</div></div>
     </div>
+    <label class="leave-check"><input type="checkbox" ${S.sheet.leave ? 'checked' : ''} onchange="S.sheet.leave=this.checked">
+      <span><b>休職中</b>（産休・育休など）<br><span class="muted" style="font-size:12px">シフト表・希望一覧・ルールの「個人」に出しません。戻ってきたらチェックを外してください。</span></span></label>
     <div class="field kasan-field"><label>加算（あてはまるものをすべて）</label>${kasanChips(S.sheet.kasan, (i) => `staffKasanToggle(this, ${i})`)}
       <div class="note" style="margin-top:4px"><b>加算に入る職員は、配置基準の人数に数えません。</b>シフト表の判定・自動作成でも、保育従事者として数えずに組みます。</div></div>
     <div class="grid2">
@@ -1030,9 +1037,10 @@ async function saveStaffForm() {
   try {
     const res = await StaffAPI.save(body);
     const sid = s.id || (res && res.id);
-    if (sid && JSON.stringify(S.sheet.kasan) !== S.sheet.kasan0) {
+    if (sid && (JSON.stringify(S.sheet.kasan) !== S.sheet.kasan0 || S.sheet.leave !== S.sheet.leave0)) {
       const c = Object.assign({}, (S.boot.conds || {})[sid] || {});
       if (S.sheet.kasan.length) c.加算 = S.sheet.kasan.slice(); else delete c.加算;
+      if (S.sheet.leave) c.休職 = true; else delete c.休職;
       await ShiftAPI.saveCond(sid, c);
     }
     S.sheet = null; toast('保存しました');
