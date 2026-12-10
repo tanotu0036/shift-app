@@ -124,15 +124,25 @@ function kidsHTML() {
   const rows = r.児童.map((c, i) => `<tr>
       <td><input class="input" value="${esc(c.クラス)}" placeholder="例：ひよこ組" onchange="rpSet('児童.${i}.クラス', this.value)"></td>
       <td><select class="input" onchange="rpSet('児童.${i}.区分', this.value)">${ShiftRules.AGE_GROUPS.map(g => `<option ${g === c.区分 ? 'selected' : ''}>${g}</option>`).join('')}</select></td>
-      <td><input class="input" type="number" min="0" value="${esc(c.人数)}" onchange="rpNum('児童.${i}.人数', this.value)" style="width:90px"> 人</td>
+      <td><input class="input kid-n" type="number" min="0" value="${esc(c.人数)}" oninput="rpKidNum(${i}, this.value)"> 人</td>
       <td><button class="icon-btn" title="削除" onclick="RP.r.児童.splice(${i},1);rpDirty();render()"><i class="ti ti-trash"></i></button></td></tr>`).join('');
   const total = r.児童.reduce((a, c) => a + (Number(c.人数) || 0), 0);
   return `<div class="rp-card"><h4><i class="ti ti-mood-kid"></i>クラスと在籍人数</h4>
     <div class="note" style="margin-bottom:8px"><b>クラス名</b>：園で使っているクラスの名前。<b>年齢区分</b>：配置基準の計算でどの年齢として数えるか。<b>在籍人数</b>：そのクラスに在籍している園児の数（月初の人数）。<br>
     下の「時間ごとの園児数」を登降園の記録から計算した場合、計算にはそちらを使います。ここの在籍人数は、記録がないときの見込みと、クラス名から年齢区分を判断するのに使います。</div>
     <table class="rp-tbl"><thead><tr><th>クラス名</th><th>年齢区分</th><th>在籍人数</th><th></th></tr></thead><tbody>${rows}</tbody>
-      <tfoot><tr><td colspan="2" style="text-align:right">合計</td><td><b>${total}</b> 人</td><td></td></tr></tfoot></table>
+      <tfoot><tr><td colspan="2" style="text-align:right">合計</td><td><span class="kid-total" id="kidTotal">${total}</span> 人</td><td></td></tr></tfoot></table>
     <button class="btn btn-ghost btn-sm" onclick="RP.r.児童.push({クラス:'',区分:'4歳以上',人数:0});rpDirty();render()"><i class="ti ti-plus"></i>クラスを追加</button></div>`;
+}
+
+// 在籍人数を変えたら、合計（と下の時間ごとの表）をすぐ更新する。入力中のカーソルは動かさない
+function rpKidNum(i, val) {
+  RP.r.児童[i].人数 = val === '' ? '' : Number(val);
+  rpDirty();
+  const t = document.getElementById('kidTotal');
+  if (t) t.textContent = RP.r.児童.reduce((a, c) => a + (Number(c.人数) || 0), 0);
+  const tbl = document.querySelector('.rp-stay');
+  if (tbl) tbl.outerHTML = stayTableHTML();
 }
 
 // ---------- 時間ごとの園児数 ----------
