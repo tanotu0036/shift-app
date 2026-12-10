@@ -91,12 +91,11 @@ function rulesPageHTML() {
     <div class="note">必要数＝各年齢の（児童数÷人数を小数第1位で切り捨て）の合計＋1を四捨五入。3歳15・4歳以上25は配置改善加算の基準（加算なしなら20・30）。休憩で抜ける時間帯も、この基準を満たすか判定します。</div></div>`;
 
   const shifts = `<div class="rp-card"><h4><i class="ti ti-sunrise"></i>早番・遅番・連勤</h4>
-    <div class="rp-form">
-      <label>早番</label><div class="rp-inline">${psel('早番.番', r.早番.番)} 番を ${num('早番.人数', r.早番.人数, 1, '60px')} 人</div>
-      <label>遅番（平日）</label><div class="rp-inline">${psel('遅番.平日', r.遅番.平日)} 番</div>
-      <label>遅番（土曜）</label><div class="rp-inline">${psel('遅番.土曜', r.遅番.土曜)} 番</div>
-      <label>最終の番の人数</label><div class="rp-inline">${num('遅番.人数', r.遅番.人数, 1, '60px')} 人</div>
-      <label>連勤の上限</label><div class="rp-inline">${num('連勤上限', r.連勤上限, 1, '60px')} 日まで</div>
+    <div class="rp-shift">
+      <label>早番</label><div class="rp-pat">${psel('早番.番', r.早番.番)}</div><div class="rp-inline">番を ${num('早番.人数', r.早番.人数, 1, '60px')} 人</div>
+      <label>遅番（平日）</label><div class="rp-pat">${psel('遅番.平日', r.遅番.平日)}</div><div class="rp-inline rp-late">番を ${num('遅番.人数', r.遅番.人数, 1, '60px')} 人</div>
+      <label>遅番（土曜）</label><div class="rp-pat">${psel('遅番.土曜', r.遅番.土曜)}</div>
+      <label class="rp-gap">連勤の上限</label><div class="rp-gap rp-inline" style="grid-column:2/4">${num('連勤上限', r.連勤上限, 1, '60px')} 日まで</div>
     </div>
     <div class="note">早番・その日の最終の番には、人数分と保育士1名以上が必要として判定します。</div></div>`;
 
