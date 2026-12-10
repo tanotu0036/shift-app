@@ -151,7 +151,7 @@ function shiftTableHTML() {
       const sel = SH.sel && SH.sel.sid === st.id && SH.sel.ds === day.ds ? 'sel' : (inSel[st.id + '|' + day.ds] ? 'insel' : '');
       const reqTitle = r ? (r.種別 === '番希望' ? r.値 + '番希望' : r.種別 === '時間希望' ? '時間希望：' + r.値 : r.種別) : '';
       const title = [reqTitle, ...flags.map(f => f.msg)].filter(Boolean).join('\n');
-      const ghost = !c && r ? `<span class="ghost">${esc(r.種別 === '休み希望' ? symOfType('×') : r.種別 === '有給希望' ? symOfType('有') : r.種別 === '番希望' ? r.値 : r.種別 === '午前半休希望' ? '前半' : r.種別 === '午後半休希望' ? '後半' : r.種別 === '夏季休暇希望' ? '夏' : '時')}</span>` : '';
+      const ghost = !c && r ? `<span class="ghost">${esc(r.種別 === '休み希望' ? symOfType('×') : r.種別 === '有給希望' ? symOfType('有') : r.種別 === '番希望' ? r.値 : r.種別 === '午前半休希望' ? '前半' : r.種別 === '午後半休希望' ? '後半' : r.種別 === '夏季休暇希望' ? '夏季' : '時')}</span>` : '';
       tds += `<td class="cell ${dcls(day)} ${cellKindClass(info)} ${fl} ${sel}" title="${esc(title)}" data-k="${st.id}|${day.ds}" onclick="selCell('${st.id}','${day.ds}',event)" onmousedown="cellDown('${st.id}','${day.ds}',event)" onmouseenter="cellEnter('${st.id}','${day.ds}')">${esc(cellText(c))}${ghost}${r ? '<span class="req-dot"></span>' : ''}</td>`;
     });
     const offCls = sum.assigned && sum.off !== sum.offTarget ? 'bad' : '';
@@ -550,7 +550,7 @@ function genSheetHTML() {
   return `<div class="sheet-h"><h3>シフトの自動作成</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
     <div class="note" style="margin-bottom:12px">次の順番で作ります。
       <ol style="margin:6px 0 0 18px">
-        <li>休み希望（×）・有給希望（有）・夏季休暇の希望（夏）・休園日・固定休を入れる。午前・午後半休の希望は、入った番を「半5」「1半」の形にする</li>
+        <li>休み希望（×）・有給希望（有）・夏季休暇の希望（夏季）・休園日・固定休を入れる。午前・午後半休の希望は、入った番を「半5」「1半」の形にする</li>
         <li>公休数に合わせて休みを割り振る（連勤上限を超えないように。連勤を少なめにしたい人は長い連勤から区切る。余裕のある日・土曜を優先）</li>
         <li>番の希望・決まった番の人を入れる</li>
         <li>早番・最終の番に、人数と保育士1名以上を入れる（回数が偏らないように）</li>

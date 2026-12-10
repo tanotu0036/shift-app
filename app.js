@@ -66,7 +66,7 @@ function reqMark(r) {
     case '時間希望': return { cls: 'm-time', tcls: 'c-time', text: r.値 || '時間', full: '時間希望：' + r.値 };
     case '午前半休希望': return { cls: 'm-half', tcls: 'c-half', text: '前半', full: '午前半休' };
     case '午後半休希望': return { cls: 'm-half', tcls: 'c-half', text: '後半', full: '午後半休' };
-    case '夏季休暇希望': return { cls: 'm-sp', tcls: 'c-sp', text: '夏', full: '夏季休暇' };
+    case '夏季休暇希望': return { cls: 'm-sp', tcls: 'c-sp', text: '夏季', full: '夏季休暇' };
   }
   return null;
 }
@@ -77,7 +77,7 @@ function reqExcel(r) {
   if (r.種別 === '有給希望') return '有';
   if (r.種別 === '午前半休希望') return '前半';
   if (r.種別 === '午後半休希望') return '後半';
-  if (r.種別 === '夏季休暇希望') return '夏';
+  if (r.種別 === '夏季休暇希望') return '夏季';
   return r.値 || '';
 }
 
@@ -392,7 +392,7 @@ function requestBodyHTML() {
       <span class="seg ws-seg">${[[0, '日曜'], [1, '月曜']].map(([v, l]) => `<button class="chip ${weekStart() === v ? 'on' : ''}" onclick="setWeekStart(${v})">${l}はじまり</button>`).join('')}</span></div>
     <div class="cal">${cells}</div>
     <div class="legend">
-      <span><span class="mark m-off">×</span>休み希望</span><span><span class="mark m-paid">有</span>有給希望</span><span><span class="mark m-half">前半</span>午前半休</span><span><span class="mark m-half">後半</span>午後半休</span><span><span class="mark m-sp">夏</span>夏季休暇</span>
+      <span><span class="mark m-off">×</span>休み希望</span><span><span class="mark m-paid">有</span>有給希望</span><span><span class="mark m-half">前半</span>午前半休</span><span><span class="mark m-half">後半</span>午後半休</span><span><span class="mark m-sp">夏季</span>夏季休暇</span>
     </div>
     <div class="section"><div class="section-title"><i class="ti ti-message"></i>希望・連絡（自由記入）</div>
       <textarea class="input" id="comment" placeholder="例：全て1番希望です／25日は早退させてください／6連勤は避けてほしいです"
@@ -567,7 +567,7 @@ function overviewHTML() {
       <button class="btn btn-ghost btn-sm" onclick="downloadCSV()"><i class="ti ti-download"></i>CSVダウンロード</button>
       <button class="btn btn-ghost btn-sm" onclick="openRequestMsg()"><i class="ti ti-message-2"></i>Chatwork用の依頼文</button>
     </div>
-    <div class="note" style="margin-top:6px">「Excel貼り付け用にコピー」は、職員の並び順で1日〜末日の希望（×・有・前半・後半・夏）をコピーします。勤務表の1日目のセル（例：E6）を選んで貼り付けてください。</div></div>
+    <div class="note" style="margin-top:6px">「Excel貼り付け用にコピー」は、職員の並び順で1日〜末日の希望（×・有・前半・後半・夏季）をコピーします。勤務表の1日目のセル（例：E6）を選んで貼り付けてください。</div></div>
     <div class="section"><div class="section-title"><i class="ti ti-message"></i>希望・連絡</div></div>
     <div class="card">${comments || '<div class="empty">コメントはまだありません</div>'}</div>`;
 }

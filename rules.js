@@ -69,7 +69,7 @@ const ShiftRules = (() => {
     ['×', '希望休', '', '', '', ''],
     ['有', '有給', '', '', '', ''],
     ['半', '半休', '', '', '', ''],
-    ['夏', '特別休暇', '', '', '', ''],
+    ['夏季', '特別休暇', '', '', '', ''],
   ];
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -598,7 +598,7 @@ const ShiftRules = (() => {
 
     const symOf = type => (ctx.patterns.find(p => p.種別 === type) || {}).記号;
     const S_OFF = symOf('公休') || '休', S_REQ = symOf('希望休') || '×', S_PAID = symOf('有給') || '有';
-    const S_SP = (ctx.patterns.find(p => p.記号 === '夏') || {}).記号 || symOf('特別休暇') || '夏';
+    const S_SP = (ctx.patterns.find(p => p.記号 === '夏季') || ctx.patterns.find(p => p.記号 === '夏') || {}).記号 || symOf('特別休暇') || '夏季';
     const isEmpty = (sid, ds) => !out[sid][ds] || !out[sid][ds].記号;
     const set = (sid, ds, sym) => { out[sid][ds] = { 記号: sym, 調整: '' }; };
     const kindAt = (sid, ds) => cellInfo(out[sid][ds], patMap).kind;
