@@ -374,6 +374,25 @@ function requestBodyHTML() {
     </div>`;
   }
 
+  // 縦長（1日1行で、その場でボタンを押す）
+  const OPT_SHORT = { 休み希望: ['×', 'm-off'], 有給希望: ['有給', 'm-paid'], 午前半休希望: ['午前半休', 'm-half'], 午後半休希望: ['午後半休', 'm-half'], 夏季休暇希望: ['夏季休暇', 'm-sp'] };
+  let list = '';
+  for (let day = 1; day <= n; day++) {
+    const ds = dateStr(ym, day), wd = weekday(ds), e = R.entries[ds];
+    const closed = wd === 0 || !!hol[ds];
+    const lab = `<div class="ld-date ${wd === 0 || hol[ds] ? 'sun' : wd === 6 ? 'sat' : ''}"><b>${day}</b><small>${WD[wd]}</small></div>`;
+    const evl = evs[ds] ? `<div class="ld-ev">${String(evs[ds]).split('\n').filter(Boolean).map(esc).join('・')}</div>` : '';
+    const fx = fixed[ds] ? `<span class="fixed-shift">${esc(fixed[ds].記号)}</span>` : '';
+    if (closed && !e) { list += `<div class="ld-row closed">${evl}${lab}<div class="ld-closed">休園日${hol[ds] ? '（' + esc(hol[ds]) + '）' : ''}${fx}</div></div>`; continue; }
+    const legacy = e && !OPT_SHORT[e.種別] ? reqMark(e) : null;
+    const btns = ONE_TAP_REQ.map(t => {
+      const [l, c] = OPT_SHORT[t]; const on = e && e.種別 === t;
+      return `<button class="ld-opt ${on ? 'on ' + c : ''}" ${editable ? `onclick="reqTap('${ds}','${t}')"` : 'disabled'}>${l}</button>`;
+    }).join('');
+    list += `<div class="ld-row ${e ? 'chosen' : ''}">${evl}${lab}<div class="ld-opts">${btns}</div>${legacy ? `<div class="ld-legacy">${fx}<span class="mark ${legacy.cls}">${esc(legacy.text)}</span> ${esc(legacy.full)}</div>` : fx ? `<div class="ld-legacy">確定：${fx}</div>` : ''}</div>`;
+  }
+  const listView = reqView() === 'list';
+
   const vals = Object.values(R.entries);
   const offN = vals.filter(v => v.種別 === '休み希望').length;
   const paidN = vals.filter(v => v.種別 === '有給希望').length;
@@ -388,10 +407,11 @@ function requestBodyHTML() {
       ${spN ? `<div class="sum-box"><div class="sum-n" style="color:#9A4F2C">${spN}</div><div class="sum-l">夏季休暇</div></div>` : ''}
       ${m.公休数 ? `<div class="sum-box"><div class="sum-n">${esc(m.公休数)}</div><div class="sum-l">今月の公休数</div></div>` : ''}
     </div>
-    <div class="cal-bar"><span class="muted">${editable ? '日付をタップして希望を入れてください。' : ''}</span>
-      <span class="seg ws-seg">${[[0, '日曜'], [1, '月曜']].map(([v, l]) => `<button class="chip ${weekStart() === v ? 'on' : ''}" onclick="setWeekStart(${v})">${l}はじまり</button>`).join('')}</span></div>
-    <div class="cal">${cells}</div>
-    <div class="legend">
+    <div class="cal-bar"><span class="seg ws-seg">${[['cal', 'カレンダー'], ['list', '縦長']].map(([v, l]) => `<button class="chip ${reqView() === v ? 'on' : ''}" onclick="setReqView('${v}')">${l}</button>`).join('')}</span>
+      ${listView ? '' : `<span class="seg ws-seg">${[[0, '日曜'], [1, '月曜']].map(([v, l]) => `<button class="chip ${weekStart() === v ? 'on' : ''}" onclick="setWeekStart(${v})">${l}はじまり</button>`).join('')}</span>`}</div>
+    ${editable ? `<div class="muted" style="padding:0 12px 6px">${listView ? 'ボタンを押すと希望が入ります。もう一度押すと取り消します。' : '日付をタップして希望を入れてください。'}</div>` : ''}
+    ${listView ? `<div class="ld-list">${list}</div>` : `<div class="cal">${cells}</div>`}
+    <div class="legend" ${listView ? 'style="display:none"' : ''}>
       <span><span class="mark m-off">×</span>休み希望</span><span><span class="mark m-paid">有</span>有給希望</span><span><span class="mark m-half">前半</span>午前半休</span><span><span class="mark m-half">後半</span>午後半休</span><span><span class="mark m-sp">夏季</span>夏季休暇</span>
     </div>
     <div class="section"><div class="section-title"><i class="ti ti-message"></i>希望・連絡（自由記入）</div>
@@ -450,6 +470,16 @@ function daySheetHTML() {
     <div class="note" style="margin-top:6px">押すとその日の希望が決まります。</div>`;
 }
 
+// 希望提出の表示（カレンダー／縦長）。端末ごとに覚える
+function reqView() { return localStorage.getItem('shift_req_view') === 'list' ? 'list' : 'cal'; }
+function setReqView(v) { localStorage.setItem('shift_req_view', v); render(); }
+// 縦長表示のボタン：押すと決定、同じボタンをもう一度押すと取り消し
+function reqTap(ds, t) {
+  const e = S.req.entries[ds];
+  if (e && e.種別 === t) delete S.req.entries[ds]; else S.req.entries[ds] = { 種別: t, 値: '' };
+  S.req.dirty = true;
+  const y = window.scrollY; render(); window.scrollTo(0, y);
+}
 // タップした時点で決まる希望（値のいらないもの）
 const ONE_TAP_REQ = ['休み希望', '有給希望', '午前半休希望', '午後半休希望', '夏季休暇希望'];
 function daySetType(t) {

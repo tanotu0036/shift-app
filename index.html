@@ -112,6 +112,20 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .cal-ev{font-size:9px;color:#5E5A52;background:var(--gd-l);border-radius:4px;padding:1px 3px;line-height:1.2;text-align:center;margin-top:2px;word-break:break-all}
 .cal-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px 6px;flex-wrap:wrap}
 .ws-seg{display:flex;gap:4px}.ws-seg .chip{padding:3px 9px;font-size:11px}
+.ld-list{background:var(--bg2);border:0.5px solid var(--br);border-radius:8px;margin:0 0 8px;overflow:hidden}
+.ld-row{display:grid;grid-template-columns:2.6em 1fr;gap:3px 6px;align-items:center;padding:6px 6px;border-bottom:0.5px solid var(--br)}
+.ld-row:last-child{border-bottom:none}
+.ld-row.chosen{background:#F3F8FD}
+.ld-row.closed{background:#F7E3DC}
+.ld-ev{grid-column:1/-1;font-size:12px;font-weight:700;color:#D6334A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ld-date{display:flex;flex-direction:column;align-items:center;line-height:1.15}.ld-date b{font-size:15px}.ld-date small{font-size:11px;color:var(--tx2)}
+.ld-date.sun,.ld-date.sun small{color:var(--rd)}.ld-date.sat,.ld-date.sat small{color:var(--bl)}
+.ld-closed{font-size:12px;font-weight:600;color:#B4606D;display:flex;gap:8px;align-items:center}
+.ld-opts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+.ld-opt{font-family:inherit;font-size:12px;font-weight:600;line-height:1.2;padding:8px 1px;border-radius:9px;background:#fff;border:1.5px solid var(--br);color:var(--tx);cursor:pointer;word-break:keep-all;overflow-wrap:anywhere}
+.ld-opt.on{border-color:transparent;font-size:12px}
+.ld-opt:disabled{opacity:.6;cursor:default}
+.ld-legacy{grid-column:2;font-size:11px;color:var(--tx2);display:flex;gap:4px;align-items:center}
 .mark{font-size:12px;font-weight:700;border-radius:4px;padding:1px 5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .m-off{background:var(--rd);color:#fff}
 .m-paid{background:var(--gr);color:#fff}
@@ -405,11 +419,11 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=49"></script>
-<script src="mock.js?v=49"></script>
-<script src="api.js?v=49"></script>
-<script src="app.js?v=49"></script>
-<script src="shift.js?v=49"></script>
-<script src="rulespage.js?v=49"></script>
+<script src="rules.js?v=50"></script>
+<script src="mock.js?v=50"></script>
+<script src="api.js?v=50"></script>
+<script src="app.js?v=50"></script>
+<script src="shift.js?v=50"></script>
+<script src="rulespage.js?v=50"></script>
 </body>
 </html>
