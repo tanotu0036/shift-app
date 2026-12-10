@@ -680,6 +680,8 @@ function notPersonName(s) {
   const gardens = ['西新', '原', 'たの津', 'ちくし野'].concat(S.boot.gardens || []);
   if (gardens.includes(s) || gardens.some(g => s === g + '園' || s === g + '保育園')) return true;
   if (/\d/.test(s) || /管理者|事務局|共用|ゲスト|テスト/.test(s)) return true;   // うみ1 などのクラス用・共用アカウント
+  // 部屋・グループ・部署の名前（以上児・未満児・給食など）
+  if (/^(以上児|未満児|乳児|幼児|給食|調理|調理室|厨房|事務|事務室|職員室|保健室|ホール|全体|全員|代表|本部|延長|預かり|一時保育)$|以上児|未満児|給食室/.test(s)) return true;
   if (/保育園|保育所|こども園|園$|組$|クラス|歳児|^\d+[歳才]|[歳才]$|乳児|幼児|フリー|合計|小計|^計$|^No\.?\d*$|^\d+$/i.test(s)) return true;
   const kids = (((typeof RP !== 'undefined' && RP.r) || S.boot.rules || {}).児童 || []).map(k => String(k.クラス || '').replace(/\s+/g, ''));
   if (kids.includes(s)) return true;
