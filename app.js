@@ -64,6 +64,9 @@ function reqMark(r) {
     case '有給希望': return { cls: 'm-paid', tcls: 'c-paid', text: '有', full: '有給希望' };
     case '番希望':   return { cls: 'm-pat', tcls: 'c-pat', text: r.値, full: r.値 + '番希望' };
     case '時間希望': return { cls: 'm-time', tcls: 'c-time', text: r.値 || '時間', full: '時間希望：' + r.値 };
+    case '午前半休希望': return { cls: 'm-half', tcls: 'c-half', text: '前半', full: '午前半休' };
+    case '午後半休希望': return { cls: 'm-half', tcls: 'c-half', text: '後半', full: '午後半休' };
+    case '夏季休暇希望': return { cls: 'm-sp', tcls: 'c-sp', text: '夏', full: '夏季休暇' };
   }
   return null;
 }
@@ -72,6 +75,9 @@ function reqExcel(r) {
   if (!r) return '';
   if (r.種別 === '休み希望') return '×';
   if (r.種別 === '有給希望') return '有';
+  if (r.種別 === '午前半休希望') return '前半';
+  if (r.種別 === '午後半休希望') return '後半';
+  if (r.種別 === '夏季休暇希望') return '夏';
   return r.値 || '';
 }
 
@@ -369,20 +375,21 @@ function requestBodyHTML() {
   const vals = Object.values(R.entries);
   const offN = vals.filter(v => v.種別 === '休み希望').length;
   const paidN = vals.filter(v => v.種別 === '有給希望').length;
-  const otherN = vals.length - offN - paidN;
+  const halfN = vals.filter(v => v.種別 === '午前半休希望' || v.種別 === '午後半休希望').length;
+  const spN = vals.filter(v => v.種別 === '夏季休暇希望').length;
 
   return `${info}
     <div class="summary">
       <div class="sum-box"><div class="sum-n" style="color:var(--rd)">${offN}</div><div class="sum-l">休み希望</div></div>
       <div class="sum-box"><div class="sum-n" style="color:var(--gr2)">${paidN}</div><div class="sum-l">有給希望</div></div>
-      <div class="sum-box"><div class="sum-n" style="color:var(--bl)">${otherN}</div><div class="sum-l">時間・番の希望</div></div>
+      <div class="sum-box"><div class="sum-n" style="color:var(--bl)">${halfN}</div><div class="sum-l">半休</div></div>
+      ${spN ? `<div class="sum-box"><div class="sum-n" style="color:#9A4F2C">${spN}</div><div class="sum-l">夏季休暇</div></div>` : ''}
       ${m.公休数 ? `<div class="sum-box"><div class="sum-n">${esc(m.公休数)}</div><div class="sum-l">今月の公休数</div></div>` : ''}
     </div>
     ${editable ? `<div class="muted" style="padding:0 12px 6px">日付をタップして希望を入れてください。</div>` : ''}
     <div class="cal">${cells}</div>
     <div class="legend">
-      <span><span class="mark m-off">×</span>休み希望</span><span><span class="mark m-paid">有</span>有給希望</span>
-      <span><span class="mark m-pat">番</span>番の希望</span><span><span class="mark m-time">時間</span>時間の希望</span>
+      <span><span class="mark m-off">×</span>休み希望</span><span><span class="mark m-paid">有</span>有給希望</span><span><span class="mark m-half">前半</span>午前半休</span><span><span class="mark m-half">後半</span>午後半休</span><span><span class="mark m-sp">夏</span>夏季休暇</span>
     </div>
     <div class="section"><div class="section-title"><i class="ti ti-message"></i>希望・連絡（自由記入）</div>
       <textarea class="input" id="comment" placeholder="例：全て1番希望です／25日は早退させてください／6連勤は避けてほしいです"
@@ -428,19 +435,23 @@ function daySheetHTML() {
     <div class="opt-grid">
       ${opt('休み希望', 'ti-moon', '休み希望（×）')}
       ${opt('有給希望', 'ti-beach', '有給希望')}
-      ${opt('番希望', 'ti-clock-hour-4', '番の希望')}
-      ${opt('時間希望', 'ti-clock-edit', '時間の希望')}
+      ${opt('午前半休希望', 'ti-sunrise', '午前半休')}
+      ${opt('午後半休希望', 'ti-sunset', '午後半休')}
+      ${opt('夏季休暇希望', 'ti-sun', '夏季休暇')}
     </div>
     ${extra}
     <div class="btn-row">
       <button class="btn btn-ghost" style="flex:1" onclick="dayApply(true)"><i class="ti ti-eraser"></i>希望なし</button>
-      <button class="btn btn-green" style="flex:2" onclick="dayApply(false)"><i class="ti ti-check"></i>決定</button>
-    </div>`;
+      ${ONE_TAP_REQ.includes(sh.種別) || !sh.種別 ? '' : `<button class="btn btn-green" style="flex:2" onclick="dayApply(false)"><i class="ti ti-check"></i>決定</button>`}
+    </div>
+    <div class="note" style="margin-top:6px">押すとその日の希望が決まります。</div>`;
 }
 
+// タップした時点で決まる希望（値のいらないもの）
+const ONE_TAP_REQ = ['休み希望', '有給希望', '午前半休希望', '午後半休希望', '夏季休暇希望'];
 function daySetType(t) {
   // 休み希望・有給希望はタップした時点で決定（1タップで入力できるように）
-  if (t === '休み希望' || t === '有給希望') { S.sheet.種別 = t; dayApply(false); return; }
+  if (ONE_TAP_REQ.includes(t)) { S.sheet.種別 = t; dayApply(false); return; }
   const v = $('#timeVal'); if (v) S.sheet.値 = v.value;
   if (S.sheet.種別 !== t) S.sheet.値 = '';
   S.sheet.種別 = t; render();
@@ -454,7 +465,7 @@ function dayApply(clear) {
     if (!sh.種別) { toast('希望の種類をえらんでください'); return; }
     if (sh.種別 === '番希望' && !sh.値) { toast('希望する番をえらんでください'); return; }
     if (sh.種別 === '時間希望' && !sh.値) { toast('時間の希望を入力してください'); return; }
-    S.req.entries[sh.ds] = { 種別: sh.種別, 値: (sh.種別 === '休み希望' || sh.種別 === '有給希望') ? '' : sh.値 };
+    S.req.entries[sh.ds] = { 種別: sh.種別, 値: ONE_TAP_REQ.includes(sh.種別) ? '' : sh.値 };
   } else {
     delete S.req.entries[sh.ds];
   }
@@ -551,8 +562,9 @@ function overviewHTML() {
     <div class="section"><div class="btn-row">
       <button class="btn btn-green btn-sm" onclick="copyForExcel()"><i class="ti ti-clipboard-copy"></i>Excel貼り付け用にコピー</button>
       <button class="btn btn-ghost btn-sm" onclick="downloadCSV()"><i class="ti ti-download"></i>CSVダウンロード</button>
+      <button class="btn btn-ghost btn-sm" onclick="openRequestMsg()"><i class="ti ti-message-2"></i>Chatwork用の依頼文</button>
     </div>
-    <div class="note" style="margin-top:6px">「Excel貼り付け用にコピー」は、職員の並び順で1日〜末日の希望（×・有・番・時間）をコピーします。勤務表の1日目のセル（例：E6）を選んで貼り付けてください。</div></div>
+    <div class="note" style="margin-top:6px">「Excel貼り付け用にコピー」は、職員の並び順で1日〜末日の希望（×・有・前半・後半・夏）をコピーします。勤務表の1日目のセル（例：E6）を選んで貼り付けてください。</div></div>
     <div class="section"><div class="section-title"><i class="ti ti-message"></i>希望・連絡</div></div>
     <div class="card">${comments || '<div class="empty">コメントはまだありません</div>'}</div>`;
 }
@@ -1144,7 +1156,7 @@ function settingsHTML() {
           <i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`).join('')
         || `<div class="card-pad"><div class="note" style="margin-bottom:8px">まだありません。たの津の勤務表（1番〜10番・6h/7h勤務・休・×・有・半）を初期データとして入れられます。</div>
             <button class="btn btn-green btn-sm" onclick="seedPatternsBtn(this)"><i class="ti ti-wand"></i>初期パターンを入れる</button></div>`}</div>
-      <div class="note" style="padding:0 14px 4px">職員が「番の希望」を出すときに、種別「勤務」のパターンが選択肢になります。</div>`;
+`;
   }
   if (USE_MOCK) {
     html += `<div class="section"><button class="btn btn-ghost btn-sm" onclick="if(confirm('テストデータを初期状態に戻しますか？')){MockBackend.reset();doLocalLogout()}"><i class="ti ti-refresh"></i>テストデータを初期化</button></div>`;
@@ -1262,11 +1274,44 @@ function sheetHTML() {
     case 'daydetail': inner = dayDetailHTML(); break;
     case 'cond':    inner = condSheetHTML(); break;
     case 'staffcsv': inner = staffCSVHTML(); break;
+    case 'reqmsg': inner = reqMsgSheetHTML(); break;
   }
   const wide = ['daydetail', 'cond', 'staff', 'gen', 'staffcsv'].includes(S.sheet.type) ? ' sheet-wide' : '';
   return `<div class="overlay" onclick="if(event.target===this)closeSheet()"><div class="sheet${wide}">${inner}</div></div>`;
 }
 function closeSheet() { S.sheet = null; render(); }
+
+// ---------- Chatwork用の依頼文（テンプレートは園のルールJSON「依頼文」に保存） ----------
+const REQ_MSG_DEFAULT = '[info][title]{月}のシフト希望のお願い[/title]{月}のシフト希望を、{締切}までに提出してください。\n公休は{公休数}日です。\n{URL}[/info]\nまだ提出していない方：{未提出}';
+function reqMsgTemplate() { return (S.boot.rules || {}).依頼文 || REQ_MSG_DEFAULT; }
+function reqMsgText(tpl) {
+  const d = S.ov.data || {}, m = d.month || {}, ym = S.ov.month || '';
+  const cm = {}; (d.comments || []).forEach(c => cm[c.職員id] = c);
+  const unsub = (d.staff || []).filter(s => !cm[s.id]).map(s => s.職員名);
+  const dl = m.希望締切 ? `${fmtMD(m.希望締切)}（${WD[weekday(m.希望締切)]}）` : '締切日';
+  const rep = { 園: S.garden, 月: ym ? `${Number(ym.slice(5))}月` : '', 年月: ym ? `${ym.slice(0, 4)}年${Number(ym.slice(5))}月` : '', 締切: dl, 公休数: m.公休数 || '－', URL: location.origin + location.pathname, 未提出: unsub.length ? unsub.join('、') : 'なし' };
+  return String(tpl).replace(/\{(園|月|年月|締切|公休数|URL|未提出)\}/g, (_, k) => rep[k]);
+}
+function openRequestMsg() { S.sheet = { type: 'reqmsg', tpl: reqMsgTemplate() }; render(); }
+function reqMsgSheetHTML() {
+  const sh = S.sheet;
+  return `<div class="sheet-h"><h3>Chatwork用の依頼文</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
+    <div class="field"><label>できあがり（このままコピーして貼り付けられます）</label><textarea class="input" id="rmOut" rows="7" readonly>${esc(reqMsgText(sh.tpl))}</textarea></div>
+    <button class="btn btn-green btn-block" onclick="copyText(document.getElementById('rmOut').value,'依頼文をコピーしました')"><i class="ti ti-clipboard-copy"></i>コピーする</button>
+    <div class="field" style="margin-top:14px"><label>テンプレート（園ごとに保存）</label><textarea class="input" id="rmTpl" rows="6" oninput="S.sheet.tpl=this.value;document.getElementById('rmOut').value=reqMsgText(this.value)">${esc(sh.tpl)}</textarea></div>
+    <div class="note" style="margin-bottom:8px">置きかわる言葉：{園} {月} {年月} {締切} {公休数} {URL} {未提出}　（[info][title]…[/title]…[/info] は Chatwork の囲み表示）</div>
+    <div class="btn-row"><button class="btn btn-ghost" onclick="S.sheet.tpl=REQ_MSG_DEFAULT;render()">最初の文に戻す</button>
+      <button class="btn btn-primary" style="flex:1" onclick="saveReqMsgTpl()"><i class="ti ti-device-floppy"></i>テンプレートを保存</button></div>`;
+}
+async function saveReqMsgTpl() {
+  const r = ShiftRules.mergeRules(S.boot.rules); r.依頼文 = S.sheet.tpl;
+  try { await ShiftAPI.saveRules(S.garden, r); S.boot.rules = Object.assign({}, S.boot.rules || {}, { 依頼文: S.sheet.tpl }); if (typeof RP !== 'undefined' && RP.r) RP.r.依頼文 = S.sheet.tpl; toast('テンプレートを保存しました'); }
+  catch (e) { handleError(e); }
+}
+async function copyText(t, msg) {
+  try { await navigator.clipboard.writeText(t); toast(msg || 'コピーしました'); }
+  catch (e) { const el = document.createElement('textarea'); el.value = t; document.body.appendChild(el); el.select(); document.execCommand('copy'); el.remove(); toast(msg || 'コピーしました'); }
+}
 
 // 未提出のまま閉じようとしたら警告
 window.addEventListener('beforeunload', e => {

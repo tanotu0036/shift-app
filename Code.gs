@@ -45,7 +45,7 @@ const SCHEMAS = {
 const ROLES        = ['職員', '作成者', '管理者'];
 const PLACEMENTS   = ['保育士', 'みなし保育士', '子育て支援員', '加算職員', 'その他'];
 const MONTH_STATES = ['準備中', '希望受付中', '作成中', '確定'];
-const REQ_TYPES    = ['休み希望', '有給希望', '時間希望', '番希望'];
+const REQ_TYPES    = ['休み希望', '有給希望', '時間希望', '番希望', '午前半休希望', '午後半休希望', '夏季休暇希望'];
 
 const SESSION_DAYS   = 30;   // ログイン有効期間
 const MAX_FAIL       = 5;    // PIN連続失敗の上限

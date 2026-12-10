@@ -9,7 +9,7 @@
   const ROLES = ['職員', '作成者', '管理者'];
   const PLACEMENTS = ['保育士', 'みなし保育士', '子育て支援員', '加算職員', 'その他'];
   const MONTH_STATES = ['準備中', '希望受付中', '作成中', '確定'];
-  const REQ_TYPES = ['休み希望', '有給希望', '時間希望', '番希望'];
+  const REQ_TYPES = ['休み希望', '有給希望', '時間希望', '番希望', '午前半休希望', '午後半休希望', '夏季休暇希望'];
 
   const id = () => Math.random().toString(36).slice(2, 14);
   const now = () => new Date().toISOString();

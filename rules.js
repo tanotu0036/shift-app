@@ -407,6 +407,9 @@ const ShiftRules = (() => {
         if (req) {
           if (req.種別 === '休み希望' && (info.kind === 'work' || info.kind === 'half')) flag(sid, day.ds, 'error', '休み希望の日に勤務が入っています');
           if (req.種別 === '有給希望' && info.kind !== 'paid' && info.kind !== 'empty') flag(sid, day.ds, 'warn', '有給希望の日です');
+          if (req.種別 === '夏季休暇希望' && info.kind !== 'special' && info.kind !== 'empty') flag(sid, day.ds, 'warn', '夏季休暇の希望の日です');
+          if ((req.種別 === '午前半休希望' || req.種別 === '午後半休希望') && info.kind !== 'empty' && !info.half && info.kind !== 'half')
+            flag(sid, day.ds, 'warn', `${req.種別 === '午前半休希望' ? '午前' : '午後'}半休の希望の日です`);
           if (req.種別 === '番希望' && info.kind === 'work' && info.pat && info.pat.記号 !== req.値) flag(sid, day.ds, 'warn', `${req.値}番の希望です`);
           if (req.種別 === '時間希望' && !fitsTimeReq(info, req)) flag(sid, day.ds, 'warn', `時間の希望（${req.値}）に合っていません`);
         }
@@ -595,6 +598,7 @@ const ShiftRules = (() => {
 
     const symOf = type => (ctx.patterns.find(p => p.種別 === type) || {}).記号;
     const S_OFF = symOf('公休') || '休', S_REQ = symOf('希望休') || '×', S_PAID = symOf('有給') || '有';
+    const S_SP = (ctx.patterns.find(p => p.記号 === '夏') || {}).記号 || symOf('特別休暇') || '夏';
     const isEmpty = (sid, ds) => !out[sid][ds] || !out[sid][ds].記号;
     const set = (sid, ds, sym) => { out[sid][ds] = { 記号: sym, 調整: '' }; };
     const kindAt = (sid, ds) => cellInfo(out[sid][ds], patMap).kind;
@@ -607,6 +611,7 @@ const ShiftRules = (() => {
         const req = (rq[st.id] || {})[day.ds];
         if (req && req.種別 === '休み希望') set(st.id, day.ds, S_REQ);
         else if (req && req.種別 === '有給希望') set(st.id, day.ds, S_PAID);
+        else if (req && req.種別 === '夏季休暇希望') set(st.id, day.ds, S_SP);
         else if (!day.open) set(st.id, day.ds, S_OFF);
         else if ((c.固定休 || []).includes(day.wd)) set(st.id, day.ds, S_OFF);
       });
@@ -978,6 +983,14 @@ const ShiftRules = (() => {
       assignDay(D); assignDay(E);
       bad[D.ds] = dayBad(D); bad[E.ds] = dayBad(E);
     }
+    // 半休の希望：入った番を「半5」（午前半休＝後半だけ勤務）・「1半」（午後半休＝前半だけ勤務）にする
+    staff.forEach(st => days.forEach(day => {
+      const req = (rq[st.id] || {})[day.ds];
+      if (!req || (req.種別 !== '午前半休希望' && req.種別 !== '午後半休希望')) return;
+      const c = out[st.id][day.ds];
+      if (!c || !patMap[c.記号] || patMap[c.記号].種別 !== '勤務') return;
+      out[st.id][day.ds] = { 記号: req.種別 === '午前半休希望' ? '半' + c.記号 : c.記号 + '半', 調整: '' };
+    }));
     return out;
   }
 
