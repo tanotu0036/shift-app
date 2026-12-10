@@ -219,10 +219,23 @@ function csvImportHTML() {
       <div class="kid-grid">${list.map((n, i) => `<div class="kid-item ${c.kids[n] ? '' : 'unset'}"><span class="kid-name" title="${esc(n)}">${esc(n)}</span><span class="muted">${c.kidCount[n]}件</span>
         <select class="input" onchange="rpKidSet(${i}, this.value)">${gOpts(c.kids[n] || '', '未選択')}</select></div>`).join('')}</div>`;
   };
+  const birthSummary = () => {
+    const cnt = {}; let ng = 0; const seen = new Set();
+    c.rows.forEach(r => {
+      const d = (c.map.date && csvDate(r[c.map.date])) || csvDate(r[c.map.in]);
+      const fy = d ? (Number(d.slice(5, 7)) >= 4 ? Number(d.slice(0, 4)) : Number(d.slice(0, 4)) - 1) : '';
+      const key = (r[c.map.name] || '') + '|' + r[c.map.birth] + '|' + fy;
+      if (seen.has(key)) return; seen.add(key);
+      const g = ageGroupByBirth(r[c.map.birth], d);
+      if (g) cnt[g] = (cnt[g] || 0) + 1; else ng++;
+    });
+    return `<div class="note" style="margin-top:8px">読み込んだ園児の年齢区分：${ShiftRules.AGE_GROUPS.map(g => `${g} ${cnt[g] || 0}人`).join('・')}${ng ? ` <span class="bad">（生年月日か日付が読めない記録が${ng}件）</span>` : ''}。4月をまたぐ記録は、その日の年度の年齢で数えます（年度が2つあれば同じ子を2回数えています）。</div>`;
+  };
   const ageBy = c.ageBy;
   const ageOpt = (v, label, ok, note) => `<label class="age-opt ${ageBy === v ? 'on' : ''} ${ok ? '' : 'dis'}"><input type="radio" name="ageBy" ${ageBy === v ? 'checked' : ''} ${ok ? '' : 'disabled'} onchange="RP.csv.ageBy='${v}';render()"> <b>${label}</b><br><span class="muted">${note}</span></label>`;
   const ageBlock = `<div class="rp-h5">年齢区分の分け方</div>
     <div class="age-opts">
+      ${ageOpt('birth', '生年月日から', !!c.map.birth, c.map.birth ? `「${esc(c.map.birth)}」から、記録の日の年度（4月1日時点）の年齢で自動で分ける（おすすめ・進級も自動）` : '生年月日の列を選ぶと使えます')}
       ${ageOpt('cls', 'クラス・年齢の列から', !!c.map.cls, c.map.cls ? `「${esc(c.map.cls)}」の値で分ける` : 'CSVにクラス・年齢の列がないので使えません')}
       ${ageOpt('name', '園児ごとに選ぶ', !!c.map.name, c.map.name ? `「${esc(c.map.name)}」の名前ごとに、年齢区分を選ぶ（いちばん正確）` : '名前の列を選ぶと使えます')}
       ${ageOpt('ratio', '年齢は分けない', true, '人数だけ数えて、在籍人数の割合で年齢区分に分ける（いちばん簡単・目安）')}
@@ -230,6 +243,7 @@ function csvImportHTML() {
     ${ageBy === 'cls' && c.map.cls ? `<div class="note" style="margin:10px 0 4px">クラス・年齢の値を、配置基準の年齢区分に対応させてください（自動で推測しています）。</div>
       <table class="rp-tbl" style="max-width:520px"><thead><tr><th>CSVの値</th><th>件数</th><th>年齢区分</th></tr></thead><tbody>${gmap}</tbody></table>` : ''}
     ${ageBy === 'name' && c.map.name ? kidsBox() : ''}
+    ${ageBy === 'birth' && c.map.birth ? birthSummary() : ''}
     ${ageBy === 'ratio' ? `<div class="note" style="margin-top:8px">在籍人数（上の表）の割合：${ShiftRules.AGE_GROUPS.map(g => `${g} ${Math.round((rpShares()[g] || 0) * 100)}%`).join('・')}。0歳が早く帰るなど、年齢による違いは反映されません。</div>` : ''}`;
   return `<div class="csv-box">
     <div class="rp-inline"><b><i class="ti ti-file-spreadsheet"></i> ${c.files.length}ファイル・${c.rows.length.toLocaleString()}行</b> <span class="muted">${esc(c.files.join('、'))}</span>
@@ -240,6 +254,7 @@ function csvImportHTML() {
         ${sel('in', '登園時刻の列', true)}
         ${sel('out', '降園時刻の列', false)}
         ${sel('name', '園児の名前の列', false)}
+        ${sel('birth', '生年月日の列', false)}
         ${sel('cls', 'クラス・年齢の列', false)}
       </div>
       <div><div class="note">読み込んだ内容（最初の4行）</div>
@@ -274,7 +289,15 @@ function parseCSVText(text) {
   if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
   return rows.filter(r => r.some(x => String(x).trim() !== ''));
 }
-const CSV_KEYS = { date: /日付|年月日|日にち|利用日|出席日|date/i, in: /登園|入室|来園|出席時刻|到着|開始|チェックイン|in/i, out: /降園|退室|帰宅|お迎え|終了|チェックアウト|out/i, cls: /クラス|組|年齢|学年|class/i, name: /園児名|児童名|氏名|名前|お名前|こども|子ども|子供|name/i };
+const CSV_KEYS = { date: /^(?!.*(生年|誕生)).*(日付|年月日|日にち|利用日|出席日|date)/i, in: /登園|入室|来園|出席時刻|到着|開始|チェックイン|in/i, out: /降園|退園|退所|退室|帰宅|お迎え|終了|チェックアウト|out/i, cls: /クラス|組|年齢|学年|class/i, name: /園児名|児童名|氏名|名前|お名前|こども|子ども|子供|name/i, birth: /生年月日|誕生日|生年/ };
+// 生年月日と記録の日付から、その年度（4月1日時点）の年齢区分を出す（4月2日生まれ〜翌4月1日生まれが同じ学年）
+function ageGroupByBirth(birth, date) {
+  const b = csvDate(birth); if (!b || !date) return '';
+  const [by, bm, bd] = b.split('-').map(Number), [dy, dm] = date.split('-').map(Number);
+  const fy = dm >= 4 ? dy : dy - 1;
+  const age = Math.max(0, fy - by - ((bm > 4 || (bm === 4 && bd >= 2)) ? 1 : 0));
+  return age === 0 ? '0歳' : age <= 2 ? '1・2歳' : age === 3 ? '3歳' : '4歳以上';
+}
 // 園児ごとの年齢区分は、このパソコンにだけ保存（名前をサーバーに送らない）
 const KIDMAP_KEY = () => 'shift_kidmap_' + S.garden;
 function loadKidMap() { try { return JSON.parse(localStorage.getItem(KIDMAP_KEY()) || '{}'); } catch (e) { return {}; } }
@@ -324,7 +347,7 @@ async function rpReadCSV(files) {
       // 2つ目以降のファイル：項目名が少し違っても（登園／登園時刻など）同じ列としてそろえる
       h = h.map(k => {
         if (header.includes(k)) return k;
-        const role = ['date', 'out', 'in', 'cls', 'name'].find(r => CSV_KEYS[r].test(k));
+        const role = ['birth', 'date', 'out', 'in', 'cls', 'name'].find(r => CSV_KEYS[r].test(k));
         return (role && header.find(x => CSV_KEYS[role].test(x))) || k;
       });
     }
@@ -333,11 +356,11 @@ async function rpReadCSV(files) {
   }
   if (!header) { toast('CSVを読み込めませんでした'); return; }
   const guess = re => header.find(h => re.test(h)) || '';
-  const map = { date: guess(CSV_KEYS.date), in: guess(CSV_KEYS.in), out: guess(CSV_KEYS.out), cls: guess(CSV_KEYS.cls), name: guess(CSV_KEYS.name) };
+  const map = { date: guess(CSV_KEYS.date), in: guess(CSV_KEYS.in), out: guess(CSV_KEYS.out), cls: guess(CSV_KEYS.cls), name: guess(CSV_KEYS.name), birth: guess(CSV_KEYS.birth) };
   if (map.out === map.in) map.out = '';
   if (map.name === map.cls) map.cls = '';
   RP.csv = { files: names, header, rows: all, map, groups: {}, groupCount: {}, kids: {}, stat: 'p90' };
-  RP.csv.ageBy = map.cls ? 'cls' : map.name ? 'name' : 'ratio';
+  RP.csv.ageBy = map.birth ? 'birth' : map.cls ? 'cls' : map.name ? 'name' : 'ratio';
   rpGuessGroups();
   render();
 }
@@ -354,6 +377,7 @@ function guessGroup(v) {
 function rpGuessGroups() {
   const c = RP.csv; c.groupCount = {};
   rpPrepKids();
+  if (c.ageBy === 'birth' && !c.map.birth) c.ageBy = c.map.cls ? 'cls' : c.map.name ? 'name' : 'ratio';
   if (c.ageBy === 'cls' && !c.map.cls) c.ageBy = c.map.name ? 'name' : 'ratio';
   if (c.ageBy === 'name' && !c.map.name) c.ageBy = c.map.cls ? 'cls' : 'ratio';
   if (!c.map.cls) return;
@@ -364,6 +388,8 @@ function csvDate(s) {
   s = toHalfWidth(s);
   let m = /(\d{4})\s*[\/\-年.]\s*(\d{1,2})\s*[\/\-月.]\s*(\d{1,2})/.exec(s);
   if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = /(?:H|平成)\s*(\d{1,2})\s*[\/\-年.]\s*(\d{1,2})\s*[\/\-月.]\s*(\d{1,2})/.exec(s);
+  if (m) return `${1988 + Number(m[1])}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
   m = /(?:R|令和)\s*(\d{1,2})\s*[\/\-年.]\s*(\d{1,2})\s*[\/\-月.]\s*(\d{1,2})/.exec(s);
   if (m) return `${2018 + Number(m[1])}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
   return null;
@@ -383,7 +409,8 @@ function rpApplyCSV() {
     const unset = (c.kidList || []).filter(n => !c.kids[n]).length;
     if (unset && !confirm(`年齢区分を選んでいない園児が${unset}人います。この人たちは数えずに計算しますか？`)) return;
   }
-  const groupOf = r => by === 'ratio' ? ShiftRules.AGE_GROUPS[0]
+  const groupOf = (r, date) => by === 'birth' ? ageGroupByBirth(r[mp.birth], date)
+    : by === 'ratio' ? ShiftRules.AGE_GROUPS[0]
     : by === 'name' ? c.kids[(r[mp.name] || '').replace(/\s+/g, ' ').trim()]
     : c.groups[r[mp.cls] || ''];
   const recs = []; let noOut = 0, noGroup = 0, bad = 0;
@@ -392,7 +419,7 @@ function rpApplyCSV() {
     const date = (mp.date && csvDate(r[mp.date])) || csvDate(r[mp.in]);
     const ins = csvTimes(r[mp.in]);
     if (!date || !ins.length) { bad++; return; }
-    const group = groupOf(r);
+    const group = groupOf(r, date);
     if (!group) { noGroup++; return; }
     let out = mp.out ? csvTimes(r[mp.out])[0] : ins[1];
     if (out == null) { out = closeOf(date); noOut++; }
@@ -408,7 +435,7 @@ function rpApplyCSV() {
   const msg = [`${recs.length.toLocaleString()}件の記録から計算しました（平日${stay.日数.平日}日・土曜${stay.日数.土曜}日）`];
   if (noOut) msg.push(`降園時刻がない${noOut}件は閉所まで在園として数えました`);
   if (noGroup) msg.push(`年齢区分を選んでいない${noGroup}件は除きました`);
-  if (bad) msg.push(`日付か登園時刻が読めない${bad}行は除きました`);
+  if (bad) msg.push(`登園時刻がない（欠席など）か日付が読めない${bad}行は除きました`);
   toast(msg.join('。') + '。内容を確認して「保存する」を押してください');
 }
 
