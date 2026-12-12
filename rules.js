@@ -511,14 +511,15 @@ const ShiftRules = (() => {
     const daySum = {};
     const anyAssigned = active.length > 0;
     days.forEach(day => {
-      const res = { open: day.open, perPat: {}, workers: 0, offCount: 0, classWork: {}, classOff: {}, problems: [], slots: [], breaks: [], breakFails: [], peakNeed: 0, minSlack: null, status: 'ok' };
+      const res = { open: day.open, perPat: {}, workers: 0, placed: 0, offCount: 0, classWork: {}, classOff: {}, problems: [], slots: [], breaks: [], breakFails: [], peakNeed: 0, minSlack: null, status: 'ok' };
       const workers = [];
       staff.forEach(st => {
         const info = cellInfo((sh[st.id] || {})[day.ds], patMap);
         const cls = st.担当クラス || '';
         if (info.kind === 'work') {
+          res.workers++;   // 出勤人数：数えない職員（給食室・事務室・園長など）も入れる
+          if (category(st)) res.placed++;   // 配置人数：配置基準に数える人（保育士・みなし・支援員）
           if (!st.数えない) {
-            res.workers++;
             if (info.pat) res.perPat[info.pat.記号] = (res.perPat[info.pat.記号] || 0) + 1;
             if (info.start != null) workers.push({ st, info, cat: category(st) });
           }

@@ -175,7 +175,10 @@ function shiftTableHTML() {
   // ---- 下の集計 ----
   const foot = [];
   const frow = (label, fn, cls = '') => foot.push(`<tr class="foot ${cls}"><td class="sticky">${label}</td>${days.map(day => `<td class="${dcls(day)}">${fn(day, ev.daySum[day.ds])}</td>`).join('')}<td colspan="${sumHeads.length}" class="sum-first"></td></tr>`);
-  workPats.forEach((p, i) => frow(`<span class="muted">${esc(p.記号)}番</span>`, (day, x) => x.perPat[p.記号] || '', i === 0 ? 'foot-top' : ''));
+  // 出勤人数（全員）・配置人数（配置基準に数える人）を番ごとの人数の上に
+  frow('出勤人数', (day, x) => x.workers || '', 'foot-top');
+  frow('配置人数', (day, x) => x.placed || '');
+  workPats.forEach((p, i) => frow(`<span class="muted">${esc(p.記号)}番</span>`, (day, x) => x.perPat[p.記号] || '', 'foot-pat' + (i === 0 ? ' foot-top' : '')));
   frow('休み（休・×・有など）', (day, x) => x.offCount || '');
   frow('必要数（最大）', (day, x) => x.open && x.peakNeed ? x.peakNeed : '');
   frow('最小の余裕', (day, x) => x.open && x.minSlack != null ? `<span class="${x.minSlack < 0 ? 'bad' : x.minSlack === 0 ? 'tight' : ''}">${x.minSlack}</span>` : '');
@@ -187,11 +190,10 @@ function shiftTableHTML() {
     const short = e.some(p => p.msg.includes('保育士不在') || p.msg.includes('保不在')) ? '保不在' : e.some(p => p.msg.includes('〜')) ? '基準未満' : e.some(p => p.msg.includes('休憩')) ? '休憩' : '要確認';
     return `<span class="bad" style="cursor:pointer" onclick="openDayDetail('${day.ds}')">${short}</span>`;
   }, 'foot-judge');
-  // 出勤人数・クラスごとの出勤は「判定」の下
-  frow('出勤人数', (day, x) => x.workers || '', 'foot-top');
+  // クラスごとの出勤は「判定」の下
   const classes = [];
   d.staff.forEach(s => { if (s.担当クラス && ShiftRules.category(s) && !classes.includes(s.担当クラス)) classes.push(s.担当クラス); });
-  classes.forEach(c => frow(`${classDot(c)}<span class="muted">${esc(c)}</span> 出勤`, (day, x) => x.open ? (x.classWork[c] || 0) : ''));
+  classes.forEach((c, i) => frow(`${classDot(c)}<span class="muted">${esc(c)}</span> 出勤`, (day, x) => x.open ? (x.classWork[c] || 0) : '', i === 0 ? 'foot-top' : ''));
 
 
   return `<div class="tbl-wrap sh-wrap"><table class="tbl sh-tbl ${satColorOn() ? '' : 'no-sat'}"><thead>${head}</thead><tbody>${eventRowHTML(days, dcls, sumHeads.length)}${rows}${foot.join('')}</tbody></table></div>`;
@@ -614,7 +616,7 @@ function downloadShiftCSV() {
     return [st.職員名, st.職種名, st.担当クラス].concat(ev.days.map(day => cellText((SH.cells[st.id] || {})[day.ds])),
       [s.off, s.work, s.sat, s.paid], workPats.map(p => s.perPat[p.記号] || 0), [s.late, round1(s.hours), s.fte != null ? s.fte.toFixed(2) : '']).map(q).join(',');
   });
-  const foot = [['出勤人数'].concat(['', ''], ev.days.map(day => ev.daySum[day.ds].workers || ''))]
+  const foot = [['出勤人数'].concat(['', ''], ev.days.map(day => ev.daySum[day.ds].workers || '')), ['配置人数'].concat(['', ''], ev.days.map(day => ev.daySum[day.ds].placed || ''))]
     .concat(workPats.map(p => [p.記号 + '番', '', ''].concat(ev.days.map(day => ev.daySum[day.ds].perPat[p.記号] || ''))))
     .concat([['判定', '', ''].concat(ev.days.map(day => { const x = ev.daySum[day.ds]; return !x.open ? '' : x.problems.filter(p => p.level === 'error').map(p => p.msg).join(' / ') || '○'; }))])
     .map(r => r.map(q).join(','));
