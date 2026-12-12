@@ -105,6 +105,7 @@ function rulesPageHTML() {
     </div>
     <div class="note">早番・その日の最終の番には、人数分と保育士1名以上が必要として判定します。自動作成では、早番・遅番を決めた人数より多く入れません。</div>
     <label class="rp-check"><input type="checkbox" ${r.遅番の翌日早番NG !== false ? 'checked' : ''} onchange="rpSet('遅番の翌日早番NG', this.checked)"> 遅番の次の日に早番を入れない</label>
+    <label class="rp-check"><input type="checkbox" ${r.ほかの遅番なし !== false ? 'checked' : ''} onchange="rpSet('ほかの遅番なし', this.checked)"> その日の遅番のほかに、遅い番（遅番の印がある番）を入れない <span class="muted">（例：平日は8番がいるので7番を入れない）</span></label>
     <div class="rp-sub">自動作成で使わない番 <span class="muted">（押して選ぶ。個人条件の「入れる番」で選んだ人には入れます）</span></div>
     <div class="chips">${pats.filter(p => p.種別 === '勤務').map(p => `<button class="chip chip-sm ${(r.使わない番 || []).map(String).includes(String(p.記号)) ? 'on' : ''}" onclick="rpToggle('使わない番', '${esc(p.記号)}')">${esc(p.記号)}番</button>`).join('')}</div></div>`;
 
