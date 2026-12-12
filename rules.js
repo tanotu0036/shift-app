@@ -25,6 +25,9 @@ const ShiftRules = (() => {
     遅番: { 平日: '8', 土曜: '7', 人数: 2 },
     休憩: { 対象時間: 6, 長さ: 60, 除外: 60 },
     連勤上限: 5,
+    数えないクラス: ['給食室', '事務室'],   // このクラスの職員は、配置基準・番の人数・出勤人数に数えない
+    使わない番: [],            // 自動作成で入れない番（個人条件の「入れる番」で選んだ人は別）
+    遅番の翌日早番NG: true,     // 遅番の次の日に早番を入れない
     番の組み方: [],            // 早番・遅番以外の番を、優先順に何人ずつ入れるか [{番, 人数, 優先, 曜日:'毎日'|'平日'|'土曜'}]
     休みの前後: { 平日: { 前日早く: false, 翌日遅く: false }, 土曜: { 前日早く: false, 翌日遅く: false } },   // 休みの前日は早い番、休みの次の日は遅い番（平日・土曜別）
     // 児童育成協会（企業主導型保育事業）の加算のうち、職員ごとに印をつけるもの。園で使う加算に合わせて、ルール画面で足したり消したりできる
@@ -328,6 +331,10 @@ const ShiftRules = (() => {
     const rules = mergeRules(ctx.rules);
     // 加算に入る職員（個人条件の「加算」あり）は、配置基準の人数に数えない
     ctx.staff = (ctx.staff || []).map(st => ((ctx.conds && ctx.conds[st.id] && ctx.conds[st.id].加算) || []).length ? Object.assign({}, st, { 配置区分: '加算職員' }) : st);
+    // 給食室・事務室など（ルールの「数えないクラス」）の職員は、配置基準にも番の人数にも数えない
+    const noCls = rules.数えないクラス || [];
+    const isNoCls = cls => !!cls && noCls.some(c => c === cls || (c === '給食室' && /給食|調理|厨房/.test(cls)) || (c === '事務室' && /事務/.test(cls)));
+    ctx.staff = ctx.staff.map(st => isNoCls(st.担当クラス) ? Object.assign({}, st, { 配置区分: '加算職員', 数えない: true }) : st);
     H_RATIO = Math.min(1, Math.max(0, (Number(rules.保育士割合) || 50) / 100));
     const patMap = {};
     ctx.patterns.forEach(p => patMap[p.記号] = p);
@@ -416,6 +423,10 @@ const ShiftRules = (() => {
           if (!day.open) flag(sid, day.ds, 'warn', '休園日に勤務が入っています');
           if (restrictPats && info.pat && !allowed.includes(info.pat.記号)) flag(sid, day.ds, 'error', `入れない番（${info.pat.記号}）です`);
           if ((c.固定休 || []).includes(day.wd)) flag(sid, day.ds, 'error', '固定休の曜日に勤務が入っています');
+          if (rules.遅番の翌日早番NG !== false && !st.数えない && i > 0 && info.pat && info.pat.記号 === String(rules.早番.番)) {
+            const pd = days[i - 1], pi = cellInfo(row[pd.ds], patMap);
+            if (pi.kind === 'work' && pi.pat && (pi.pat.遅番フラグ === '1' || pi.pat.記号 === String(pd.sat ? rules.遅番.土曜 : rules.遅番.平日))) flag(sid, day.ds, 'error', '遅番の次の日に早番が入っています');
+          }
         }
         if (info.kind === 'empty' && day.open) sum.empty++;
         if (info.kind === 'unknown') flag(sid, day.ds, 'warn', `「${cell.記号}」は勤務パターンにない記号です`);
@@ -496,9 +507,11 @@ const ShiftRules = (() => {
         const info = cellInfo((sh[st.id] || {})[day.ds], patMap);
         const cls = st.担当クラス || '';
         if (info.kind === 'work') {
-          res.workers++;
-          if (info.pat) res.perPat[info.pat.記号] = (res.perPat[info.pat.記号] || 0) + 1;
-          if (info.start != null) workers.push({ st, info, cat: category(st) });
+          if (!st.数えない) {
+            res.workers++;
+            if (info.pat) res.perPat[info.pat.記号] = (res.perPat[info.pat.記号] || 0) + 1;
+            if (info.start != null) workers.push({ st, info, cat: category(st) });
+          }
           if (cls) res.classWork[cls] = (res.classWork[cls] || 0) + 1;
         } else if (info.kind !== 'empty') {
           res.offCount++;
@@ -751,8 +764,22 @@ const ShiftRules = (() => {
       base[st.id] = clone(out[st.id]);
       days.forEach(day => { const c = out[st.id][day.ds]; if (c && c.記号) count(st.id, c.記号, day, +1); });
     });
+    const noUse = (rules.使わない番 || []).map(String);
+    const lateNG = rules.遅番の翌日早番NG !== false;
+    const isLateSym = (sym, day) => { const p = patMap[sym]; return !!p && (p.遅番フラグ === '1' || String(sym) === lateSymOf(day)); };
+    const symAt = (sid, i) => (i >= 0 && i < days.length) ? (out[sid][days[i].ds] || {}).記号 : null;
+    // 早番・遅番がもう決めた人数いるか（配置に数える人だけ）
+    const wantOf = (sym, day) => sym === earlySym ? Number(rules.早番.人数) : sym === lateSymOf(day) ? Number(rules.遅番.人数) : null;
+    const fullSym = (sym, day) => { const w = wantOf(sym, day); return w != null && staff.filter(s => category(s) && (out[s.id][day.ds] || {}).記号 === sym).length >= w; };
     const okFor = (st, p, day) => {
       if (!allowedPatterns(ctx, st.id, ctx.patterns).some(x => x.記号 === p.記号)) return false;
+      // 自動作成で使わない番（個人条件の「入れる番」で選んでいる人は入れてよい）
+      if (noUse.includes(String(p.記号)) && !(condOf(ctx, st.id).入れる番 || []).includes(p.記号)) return false;
+      // 遅番の次の日に早番を入れない（前の日が遅番なら早番にしない・次の日が早番なら遅番にしない）
+      if (lateNG && !st.数えない) {
+        if (p.記号 === earlySym && day.d >= 2) { const s = symAt(st.id, day.d - 2); if (s && isLateSym(s, days[day.d - 2])) return false; }
+        if (isLateSym(p.記号, day) && symAt(st.id, day.d) === earlySym) return false;
+      }
       const req = (rq[st.id] || {})[day.ds];
       return fitsTimeReq(cellInfo({ 記号: p.記号 }, patMap), req);
     };
@@ -784,7 +811,9 @@ const ShiftRules = (() => {
         if (lInfo && i.end > lInfo.end) return false;
         return true;
       });
-      return { all, mid: mid.length ? mid : all };
+      // 早番・遅番以外に入れる番がない人も、早番・遅番が人数分そろっていたら入れない（3人にしない）
+      const rest = all.filter(p => !category(st) || !fullSym(p.記号, day));
+      return { all: rest, mid: mid.length ? mid : rest };
     };
 
     // その日の配置のよしあし（大きいほど悪い。50以上＝配置基準などのエラーあり）
@@ -939,6 +968,7 @@ const ShiftRules = (() => {
           const ms = middleSet(st, day);
           ms.all.forEach(p => {
             if (p.記号 === from) return;
+            if (category(st) && fullSym(p.記号, day)) return;   // 早番・遅番を決めた人数より多くしない
             // 番の組み方で入れた人は、エラーが減るときだけ動かす
             const isMid = ms.mid.includes(p) && !comboIds.has(st.id);
             set(st.id, day.ds, p.記号);

@@ -91,6 +91,8 @@ function rulesPageHTML() {
       <label>最低人数</label><div class="rp-inline">${num('最低人数', r.最低人数, 1, '70px')} 人（児童がいる時間はつねに）</div>
       <label>保育士の割合</label><select class="input" onchange="rpNum('保育士割合', this.value)">${[50, 75, 100].map(x => `<option value="${x}" ${Number(r.保育士割合) === x ? 'selected' : ''}>${x}%（保育士比率${x}%型）</option>`).join('')}</select>
     </div>
+    <div class="rp-sub">配置・番の人数に数えないクラス <span class="muted">（このクラスの職員は、保育士でも人数に数えません）</span></div>
+    <div class="chips" style="margin-bottom:8px">${CLASSES.map(c => `<button class="chip chip-sm ${(r.数えないクラス || []).includes(c) ? 'on' : ''}" onclick="rpToggle('数えないクラス', '${esc(c)}')">${esc(c)}</button>`).join('')}</div>
     <div class="note">必要数＝各年齢の（児童数÷人数を小数第1位で切り捨て）の合計＋1を四捨五入。3歳15・4歳以上25は配置改善加算の基準（加算なしなら20・30）。休憩で抜ける時間帯も、この基準を満たすか判定します。</div></div>`;
 
   const shifts = `<div class="rp-card"><h4><i class="ti ti-sunrise"></i>早番・遅番</h4>
@@ -99,7 +101,10 @@ function rulesPageHTML() {
       <label>遅番（平日）</label><div class="rp-pat">${psel('遅番.平日', r.遅番.平日)}</div><div class="rp-inline rp-late">番を ${num('遅番.人数', r.遅番.人数, 1, '60px')} 人</div>
       <label>遅番（土曜）</label><div class="rp-pat">${psel('遅番.土曜', r.遅番.土曜)}</div>
     </div>
-    <div class="note">早番・その日の最終の番には、人数分と保育士1名以上が必要として判定します。</div></div>`;
+    <div class="note">早番・その日の最終の番には、人数分と保育士1名以上が必要として判定します。自動作成では、早番・遅番を決めた人数より多く入れません。</div>
+    <label class="rp-check"><input type="checkbox" ${r.遅番の翌日早番NG !== false ? 'checked' : ''} onchange="rpSet('遅番の翌日早番NG', this.checked)"> 遅番の次の日に早番を入れない</label>
+    <div class="rp-sub">自動作成で使わない番 <span class="muted">（押して選ぶ。個人条件の「入れる番」で選んだ人には入れます）</span></div>
+    <div class="chips">${pats.filter(p => p.種別 === '勤務').map(p => `<button class="chip chip-sm ${(r.使わない番 || []).map(String).includes(String(p.記号)) ? 'on' : ''}" onclick="rpToggle('使わない番', '${esc(p.記号)}')">${esc(p.記号)}番</button>`).join('')}</div></div>`;
 
   const brk = `<div class="rp-card"><h4><i class="ti ti-coffee"></i>休憩</h4>
     <div class="rp-form">
