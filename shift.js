@@ -196,7 +196,7 @@ function shiftTableHTML() {
   classes.forEach((c, i) => frow(`${classDot(c)}<span class="muted">${esc(c)}</span> 出勤`, (day, x) => x.open ? (x.classWork[c] || 0) : '', i === 0 ? 'foot-top' : ''));
 
 
-  return `<div class="tbl-wrap sh-wrap"><table class="tbl sh-tbl ${satColorOn() ? '' : 'no-sat'}"><thead>${head}</thead><tbody>${eventRowHTML(days, dcls, sumHeads.length)}${rows}${foot.join('')}</tbody></table></div>`;
+  return `<div class="tbl-wrap sh-wrap"><table class="tbl sh-tbl ${satColorOn() ? '' : 'no-sat'}"><thead>${head}</thead><tbody>${eventRowHTML(days, dcls, sumHeads.length)}${rows}${spacerRow(days.length + sumHeads.length + 1)}${legendRowHTML(days.length + sumHeads.length + 1)}${spacerRow(days.length + sumHeads.length + 1)}${foot.join('')}</tbody></table></div>`;
 }
 
 function round1(x) { return Math.round(x * 10) / 10; }
@@ -730,12 +730,29 @@ async function saveCondForm() {
 }
 
 // ルールメモ（自由記述）をシフト表の上に出す
+// ---------- 表と表の間の空白の行・シフト時間表（番の時間と記号の意味） ----------
+function spacerRow(n) { return `<tr class="sp-row"><td colspan="${n}"></td></tr>`; }
+const KIND_LABEL = { 公休: '休み', 希望休: '休み希望', 有給: '有給', 半休: '半休', 特別休暇: '夏季休暇' };
+function legendRowHTML(n) {
+  const pats = (SH.data.patterns || []);
+  const work = pats.filter(p => p.種別 === '勤務');
+  const rest = pats.filter(p => p.種別 !== '勤務');
+  const t = v => String(v || '').replace(/^0(\d):/, '$1:');
+  const open = localStorage.getItem('shift_legend_closed') !== '1';
+  return `<tr class="legend-row"><td colspan="${n}"><details class="legend-in" ${open ? 'open' : ''} ontoggle="localStorage.setItem('shift_legend_closed', this.open ? '0' : '1')">
+    <summary><i class="ti ti-clock"></i>シフト時間表<span class="fold-hint"><span class="when-open">たたむ</span><span class="when-closed">ひらく</span><i class="ti ti-chevron-down"></i></span></summary>
+    <div class="legend-grid">${work.map(p => `<div class="lg-item"><b>${esc(p.記号)}</b><span>${esc(t(p.開始))}〜${esc(t(p.終了))}</span></div>`).join('')}
+      ${rest.map(p => `<div class="lg-item lg-rest"><b>${esc(p.記号)}</b><span>${esc(KIND_LABEL[p.種別] || p.種別)}</span></div>`).join('')}</div>
+  </details></td></tr>`;
+}
+
 function ruleMemoHTML() {
   const memo = ((SH.data && SH.data.rules && SH.data.rules.ルールメモ) || '').trim();
   const people = SH.data.staff.map(s => ({ s, m: (((SH.data.conds || {})[s.id] || {}).メモ || '').trim() })).filter(x => x.m);
   if (!memo && !people.length) return '';
-  return `<details class="rule-memo" ${SH.memoClosed ? '' : 'open'} ontoggle="SH.memoClosed=!this.open">
-    <summary><i class="ti ti-notes"></i>文章で書いたルールも確認してください（園${memo ? '1件' : 'なし'}・個人${people.length}人）</summary>
+  const closed = localStorage.getItem('shift_memo_closed') === '1';
+  return `<details class="rule-memo" ${closed ? '' : 'open'} ontoggle="localStorage.setItem('shift_memo_closed', this.open ? '0' : '1')">
+    <summary><i class="ti ti-notes"></i>文章で書いたルールも確認してください（園${memo ? '1件' : 'なし'}・個人${people.length}人）<span class="fold-hint"><span class="when-open">たたむ</span><span class="when-closed">ひらく</span><i class="ti ti-chevron-down"></i></span></summary>
     <div class="rule-memo-cols">
       ${memo ? `<div><div class="rule-memo-h">この園のルール</div><div class="rule-memo-text">${esc(memo)}</div></div>` : ''}
       ${people.length ? `<div><div class="rule-memo-h">個人のルール</div>${people.map(x => `<div class="rule-memo-p"><b>${esc(x.s.職員名)}</b><div class="rule-memo-text">${esc(x.m)}</div></div>`).join('')}</div>` : ''}

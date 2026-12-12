@@ -6,7 +6,7 @@
 <title>保育園 シフト</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
-<script src="themes.js?v=69"></script>
+<script src="themes.js?v=71"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
@@ -401,6 +401,22 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .rule-memo-h{font-size:12px;font-weight:700;color:#7A5E20;margin-bottom:2px}
 .rule-memo-p{margin-bottom:6px}
 .rule-memo-p b{font-size:12px}
+.fold-hint{margin-left:auto;font-size:11px;font-weight:500;color:var(--tx2,#7A746C);display:inline-flex;align-items:center;gap:2px}
+.fold-hint .ti{transition:transform .15s}
+details:not([open]) > summary .fold-hint .ti{transform:rotate(-90deg)}
+details[open] > summary .when-closed,details:not([open]) > summary .when-open{display:none}
+.rule-memo summary,.legend-in summary{list-style:none}
+.rule-memo summary::-webkit-details-marker,.legend-in summary::-webkit-details-marker{display:none}
+.sh-tbl tr.sp-row td{height:14px;padding:0;background:var(--bg2,#fff);border-right:none;border-left:none}
+.sh-tbl tr.legend-row td{padding:0;text-align:left;background:var(--bg2,#fff);border-right:none}
+.legend-in{position:sticky;left:0;display:inline-block;max-width:calc(100vw - 40px);padding:6px 10px;text-align:left}
+.legend-in summary{cursor:pointer;font-weight:700;font-size:12px;display:flex;align-items:center;gap:6px;min-width:260px}
+.legend-grid{display:grid;grid-template-columns:repeat(4,auto);gap:0;margin-top:6px;border-top:1px solid rgba(70,60,45,.3);border-left:1px solid rgba(70,60,45,.3)}
+.lg-item{display:flex;gap:0;font-size:12px}
+.lg-item b,.lg-item span{padding:3px 8px;border-right:1px solid rgba(70,60,45,.3);border-bottom:1px solid rgba(70,60,45,.3)}
+.lg-item b{min-width:46px;text-align:center;background:var(--bg3)}
+.lg-item span{min-width:96px;white-space:nowrap}
+.lg-rest b{color:var(--rd)}
 .pal-memo{background:var(--bl-l);color:#2F5670;border-radius:var(--r-sm);padding:5px 10px;font-size:12px;line-height:1.6;white-space:pre-wrap;margin-bottom:6px;display:flex;gap:6px}
 
 @media (max-width:699px){.rp-grid,.csv-cols,.age-opts,.combo-cols{grid-template-columns:1fr}.rp-form{grid-template-columns:1fr}.cr-row{grid-template-columns:1fr}.cr-side{justify-content:flex-start}}
@@ -467,11 +483,11 @@ html.themed .tbl td.c-paid{color:var(--paid,#3E9B5F)}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=69"></script>
-<script src="mock.js?v=69"></script>
-<script src="api.js?v=69"></script>
-<script src="app.js?v=69"></script>
-<script src="shift.js?v=69"></script>
-<script src="rulespage.js?v=69"></script>
+<script src="rules.js?v=71"></script>
+<script src="mock.js?v=71"></script>
+<script src="api.js?v=71"></script>
+<script src="app.js?v=71"></script>
+<script src="shift.js?v=71"></script>
+<script src="rulespage.js?v=71"></script>
 </body>
 </html>
