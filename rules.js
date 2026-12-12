@@ -24,6 +24,7 @@ const ShiftRules = (() => {
     早番: { 番: '1', 人数: 2 },
     遅番: { 平日: '8', 土曜: '7', 人数: 2 },
     休憩: { 対象時間: 6, 長さ: 60, 除外: 60 },
+    休憩を判定する: false,      // 休憩で抜ける時間も配置基準を満たすかを、判定・自動作成に入れるか（初期値は入れない）
     連勤上限: 5,
     数えないクラス: ['給食室', '事務室'],
     自動作成しないクラス: ['給食室'],   // このクラスの職員のシフトは自動作成しない（入っているセルはそのまま）   // このクラスの職員は、配置基準・番の人数・出勤人数に数えない
@@ -564,8 +565,8 @@ const ShiftRules = (() => {
       });
       flush(day.slots.length ? day.slots[day.slots.length - 1] + 30 : 0);
 
-      // 休憩（配置が足りている日だけ判定）
-      if (!res.problems.some(p => p.msg.includes('〜'))) {
+      // 休憩（ルールでオンのときだけ。配置が足りている日だけ判定）
+      if (rules.休憩を判定する && !res.problems.some(p => p.msg.includes('〜'))) {
         const br = planBreaks(rules, workers, counts);
         res.breaks = br.assigned;
         res.breakFails = br.failed;
@@ -857,7 +858,7 @@ const ShiftRules = (() => {
       }
       dayRuleProblems(rules, day, ws, counts, id => offLike(kindAt(id, day.ds))).forEach(p => { b += p.level === 'error' ? 100 : 3; });
       ws.forEach(w => { b += prefCost(w.st, w.info, day) * 0.3; });   // 休みの前後の番（できれば）
-      if (withBreaks && b < 50) b += planBreaks(rules, ws, counts).failed.length * 100;
+      if (withBreaks && rules.休憩を判定する && b < 50) b += planBreaks(rules, ws, counts).failed.length * 100;
       return b;
     }
 

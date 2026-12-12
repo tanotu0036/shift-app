@@ -95,7 +95,7 @@ function rulesPageHTML() {
     <div class="chips" style="margin-bottom:8px">${CLASSES.map(c => `<button class="chip chip-sm ${(r.数えないクラス || []).includes(c) ? 'on' : ''}" onclick="rpToggle('数えないクラス', '${esc(c)}')">${esc(c)}</button>`).join('')}</div>
     <div class="rp-sub">自動作成しないクラス <span class="muted">（このクラスの職員のシフトは、手で入れたままにします）</span></div>
     <div class="chips" style="margin-bottom:8px">${CLASSES.map(c => `<button class="chip chip-sm ${(r.自動作成しないクラス || []).includes(c) ? 'on' : ''}" onclick="rpToggle('自動作成しないクラス', '${esc(c)}')">${esc(c)}</button>`).join('')}</div>
-    <div class="note">必要数＝各年齢の（児童数÷人数を小数第1位で切り捨て）の合計＋1を四捨五入。3歳15・4歳以上25は配置改善加算の基準（加算なしなら20・30）。休憩で抜ける時間帯も、この基準を満たすか判定します。</div></div>`;
+    <div class="note">必要数＝各年齢の（児童数÷人数を小数第1位で切り捨て）の合計＋1を四捨五入。3歳15・4歳以上25は配置改善加算の基準（加算なしなら20・30）。${r.休憩を判定する ? '休憩で抜ける時間帯も、この基準を満たすか判定します。' : '休憩は配置の計算に入れていません（出勤している人をそのまま数えます）。'}</div></div>`;
 
   const shifts = `<div class="rp-card"><h4><i class="ti ti-sunrise"></i>早番・遅番</h4>
     <div class="rp-shift">
@@ -110,12 +110,13 @@ function rulesPageHTML() {
     <div class="chips">${pats.filter(p => p.種別 === '勤務').map(p => `<button class="chip chip-sm ${(r.使わない番 || []).map(String).includes(String(p.記号)) ? 'on' : ''}" onclick="rpToggle('使わない番', '${esc(p.記号)}')">${esc(p.記号)}番</button>`).join('')}</div></div>`;
 
   const brk = `<div class="rp-card"><h4><i class="ti ti-coffee"></i>休憩</h4>
-    <div class="rp-form">
+    <label class="rp-check" style="margin:0 0 10px"><input type="checkbox" ${r.休憩を判定する ? 'checked' : ''} onchange="rpSet('休憩を判定する', this.checked, true)"> 休憩で抜ける時間も、配置基準を満たすか判定する <span class="muted">（オフなら休憩は考えずに配置・判定します）</span></label>
+    ${r.休憩を判定する ? `<div class="rp-form">
       <label>休憩が必要な勤務</label><div class="rp-inline">${num('休憩.対象時間', r.休憩.対象時間, 0.5, '70px')} 時間を超える勤務</div>
       <label>休憩の長さ</label><div class="rp-inline">${num('休憩.長さ', r.休憩.長さ, 15, '70px')} 分</div>
       <label>取れない時間</label><div class="rp-inline">勤務の最初と最後の ${num('休憩.除外', r.休憩.除外, 15, '70px')} 分</div>
     </div>
-    <div class="note">休憩の時刻は入力しません。アプリが「回せる時間」に自動で割り当てて、回せるかを判定します。</div></div>`;
+    <div class="note">休憩の時刻は入力しません。アプリが「回せる時間」に自動で割り当てて、回せるかを判定します。</div>` : ''}</div>`;
 
   return `<div class="rp">${head}
     <div class="rp-grid">${basic}${ratio}${shifts}${brk}</div>
