@@ -93,6 +93,7 @@ function rulesPageHTML() {
     </div>
     <div class="rp-sub">配置・番の人数に数えないクラス <span class="muted">（このクラスの職員は、保育士でも人数に数えません）</span></div>
     <div class="chips" style="margin-bottom:8px">${CLASSES.map(c => `<button class="chip chip-sm ${(r.数えないクラス || []).includes(c) ? 'on' : ''}" onclick="rpToggle('数えないクラス', '${esc(c)}')">${esc(c)}</button>`).join('')}</div>
+    <label class="rp-check" style="margin:4px 0 8px"><input type="checkbox" ${r.園長を外す !== false ? 'checked' : ''} onchange="rpSet('園長を外す', this.checked)"> 園長（職種が「園長」の職員）は人数に数えず、自動作成もしない</label>
     <div class="rp-sub">自動作成しないクラス <span class="muted">（このクラスの職員のシフトは、手で入れたままにします）</span></div>
     <div class="chips" style="margin-bottom:8px">${CLASSES.map(c => `<button class="chip chip-sm ${(r.自動作成しないクラス || []).includes(c) ? 'on' : ''}" onclick="rpToggle('自動作成しないクラス', '${esc(c)}')">${esc(c)}</button>`).join('')}</div>
     <div class="note">必要数＝各年齢の（児童数÷人数を小数第1位で切り捨て）の合計＋1を四捨五入。3歳15・4歳以上25は配置改善加算の基準（加算なしなら20・30）。${r.休憩を判定する ? '休憩で抜ける時間帯も、この基準を満たすか判定します。' : '休憩は配置の計算に入れていません（出勤している人をそのまま数えます）。'}</div></div>`;
