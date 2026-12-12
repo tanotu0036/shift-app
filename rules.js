@@ -167,7 +167,8 @@ const ShiftRules = (() => {
     return r;
   }
   function hhmm(m) { return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
-  function needAt(rules, minute, isSat) {
+  //  minus: { 年齢区分: 人数 } … 職員の子どもが親と一緒に降園して減る人数
+  function needAt(rules, minute, isSat, minus) {
     const g = {}; AGE_GROUPS.forEach(a => g[a] = 0);
     let total = 0;
     const stay = rules.滞在;
@@ -181,6 +182,7 @@ const ShiftRules = (() => {
       (rules.児童 || []).forEach(c => { if (g[c.区分] !== undefined) g[c.区分] += Number(c.人数) || 0; });
       AGE_GROUPS.forEach(a => { g[a] = Math.ceil(g[a] * rate / 100 - 1e-9); total += g[a]; });
     }
+    if (minus) AGE_GROUPS.forEach(a => { const d = Math.min(g[a], Number(minus[a]) || 0); if (d > 0) { g[a] -= d; total -= d; } });
     if (total === 0) return { need: 0, children: 0, groups: g };
     let x = 0;
     AGE_GROUPS.forEach(a => { const d = Number(rules.割る数[a]) || 1; x += rdown1(g[a] / d); });
@@ -342,6 +344,20 @@ const ShiftRules = (() => {
   }
 
   function condOf(ctx, sid) { return (ctx.conds && ctx.conds[sid]) || {}; }
+  // ---------- 職員の子ども（園に通っている子どもは、親の退勤と一緒に降園する） ----------
+  function kidsOf(ctx, sid) { const k = condOf(ctx, sid).子ども; return k && AGE_GROUPS.some(a => Number(k[a]) > 0) ? k : null; }
+  //  その日、時刻 t（30分枠の始まり）に減る園児数を返す関数。親が退勤した枠から減らす。親が休みの日は（設定があれば）一日いない
+  function kidsMinusDay(ctx, staff, day, cellAt, patMap) {
+    const list = [];
+    staff.forEach(st => {
+      const k = kidsOf(ctx, st.id); if (!k) return;
+      const info = cellInfo(cellAt(st.id, day.ds), patMap);
+      if (info.kind === 'work' && info.end != null) list.push({ from: info.end, k });
+      else if (offLike(info.kind) && condOf(ctx, st.id).子ども休む !== false) list.push({ from: -1, k });
+    });
+    if (!list.length) return () => null;
+    return t => { const m = {}; list.forEach(x => { if (t >= x.from) AGE_GROUPS.forEach(a => { m[a] = (m[a] || 0) + (Number(x.k[a]) || 0); }); }); return m; };
+  }
   function offTarget(ctx, sid, days) {
     const c = condOf(ctx, sid);
     if (c.公休数 !== undefined && c.公休数 !== '') return Number(c.公休数);
@@ -511,8 +527,9 @@ const ShiftRules = (() => {
       let badFrom = null, badMsg = '';
       const flush = (t) => { if (badFrom != null) { add('error', `${fromMin(badFrom)}〜${fromMin(t)} ${badMsg}`); badFrom = null; } };
       const counts = [];
+      const km = kidsMinusDay(ctx, staff, day, (sid, ds) => (sh[sid] || {})[ds], patMap);
       day.slots.forEach((t, i) => {
-        const { need, children } = needAt(rules, t, day.sat);
+        const { need, children } = needAt(rules, t, day.sat, km(t));
         const c = { H: 0, M: 0, K: 0, all: 0 };
         workers.forEach(w => { if (w.info.start <= t && w.info.end >= t + 30) { c.all++; if (w.cat) c[w.cat]++; } });
         const chk = slotCheck(c, need);
@@ -772,7 +789,8 @@ const ShiftRules = (() => {
 
     // その日の配置のよしあし（大きいほど悪い。50以上＝配置基準などのエラーあり）
     function dayBad(day, withBreaks = true) {
-      const counts = day.slots.map(t => ({ t, need: needAt(rules, t, day.sat).need, c: { H: 0, M: 0, K: 0 } }));
+      const km = kidsMinusDay(ctx, staff, day, (sid, ds) => out[sid][ds], patMap);
+      const counts = day.slots.map(t => ({ t, need: needAt(rules, t, day.sat, km(t)).need, c: { H: 0, M: 0, K: 0 } }));
       const ws = [];
       staff.forEach(st => {
         const info = cellInfo(out[st.id][day.ds], patMap);
@@ -831,7 +849,8 @@ const ShiftRules = (() => {
         if (b && b.記号) { out[st.id][day.ds] = clone(b); count(st.id, b.記号, day, +1); }
         else delete out[st.id][day.ds];
       });
-      const counts = day.slots.map(t => ({ t, need: needAt(rules, t, day.sat).need, c: { H: 0, M: 0, K: 0 } }));
+      const km0 = kidsMinusDay(ctx, staff, day, (sid, ds) => out[sid][ds], patMap);
+      const counts = day.slots.map(t => ({ t, need: needAt(rules, t, day.sat, km0(t)).need, c: { H: 0, M: 0, K: 0 } }));
       const addCover = (st, info) => {
         const cat = category(st); if (!cat || info.start == null) return;
         counts.forEach(x => { if (info.start <= x.t && info.end >= x.t + 30) x.c[cat]++; });

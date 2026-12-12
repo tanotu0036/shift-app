@@ -1098,7 +1098,9 @@ function openStaffSheet(id) {
   const s = id ? (S.boot.staff || []).find(x => x.id === id) : null;
   const kasan = ((id && (S.boot.conds || {})[id]) || {}).加算 || [];
   const leave = !!(((id && (S.boot.conds || {})[id]) || {}).休職);
-  S.sheet = { type: 'staff', kasan: kasan.slice(), kasan0: JSON.stringify(kasan), leave, leave0: leave, s: s ? Object.assign({}, s) : { 園: S.garden, 配置区分: '保育士', 権限: '職員', 雇用形態: '常勤', 並び順: String((S.boot.staff || []).length + 1) } };
+  const c0 = (id && (S.boot.conds || {})[id]) || {};
+  const kids = Object.assign({}, c0.子ども || {}), kidsOff = c0.子ども休む !== false;
+  S.sheet = { type: 'staff', kasan: kasan.slice(), kasan0: JSON.stringify(kasan), leave, leave0: leave, kids, kidsOff, kids0: JSON.stringify([kids, kidsOff]), s: s ? Object.assign({}, s) : { 園: S.garden, 配置区分: '保育士', 権限: '職員', 雇用形態: '常勤', 並び順: String((S.boot.staff || []).length + 1) } };
   render();
 }
 
@@ -1118,6 +1120,7 @@ function staffSheetHTML() {
       <span><b>休職中</b>（産休・育休など）<br><span class="muted" style="font-size:12px">シフト表・希望一覧・ルールの「個人」に出しません。戻ってきたらチェックを外してください。</span></span></label>
     <div class="field kasan-field"><label>加算（あてはまるものをすべて）</label>${kasanChips(S.sheet.kasan, (i) => `staffKasanToggle(this, ${i})`)}
       <div class="note" style="margin-top:4px"><b>加算に入る職員は、配置基準の人数に数えません。</b>シフト表の判定・自動作成でも、保育従事者として数えずに組みます。</div></div>
+    ${staffKidsHTML()}
     <div class="grid2">
       <div class="field"><label>担当クラス</label>${classSelect('id="f_class"', s.担当クラス)}</div>
       <div class="field"><label>雇用形態</label>${sel('f_emp', ['常勤', 'パート'], s.雇用形態)}</div>
@@ -1148,15 +1151,31 @@ async function saveStaffForm() {
   try {
     const res = await StaffAPI.save(body);
     const sid = s.id || (res && res.id);
-    if (sid && (JSON.stringify(S.sheet.kasan) !== S.sheet.kasan0 || S.sheet.leave !== S.sheet.leave0)) {
+    const kidsNow = cleanKids(S.sheet.kids);
+    if (sid && (JSON.stringify(S.sheet.kasan) !== S.sheet.kasan0 || S.sheet.leave !== S.sheet.leave0 || JSON.stringify([S.sheet.kids, S.sheet.kidsOff]) !== S.sheet.kids0)) {
       const c = Object.assign({}, (S.boot.conds || {})[sid] || {});
       if (S.sheet.kasan.length) c.加算 = S.sheet.kasan.slice(); else delete c.加算;
       if (S.sheet.leave) c.休職 = true; else delete c.休職;
+      if (kidsNow) { c.子ども = kidsNow; if (S.sheet.kidsOff) delete c.子ども休む; else c.子ども休む = false; } else { delete c.子ども; delete c.子ども休む; }
       await ShiftAPI.saveCond(sid, c);
     }
     S.sheet = null; toast('保存しました');
     await loadBoot();
   } catch (e) { handleError(e); const b = $('#staffSave'); if (b) b.disabled = false; }
+}
+
+// 園に通っている、職員自身の子ども（年齢区分ごとの人数）。親の退勤と一緒に降園する分を、配置の計算で減らす
+function cleanKids(k) {
+  const o = {};
+  ShiftRules.AGE_GROUPS.forEach(a => { const n = Math.max(0, Math.floor(Number((k || {})[a]) || 0)); if (n) o[a] = n; });
+  return Object.keys(o).length ? o : null;
+}
+function staffKidsHTML() {
+  const k = S.sheet.kids || {};
+  return `<div class="field kids-field"><label>園に通っている自分の子ども（いなければ空欄）</label>
+    <div class="kids-row">${ShiftRules.AGE_GROUPS.map(a => `<label class="kids-in"><span>${esc(a)}</span><input class="input" type="number" min="0" max="9" inputmode="numeric" value="${esc(k[a] || '')}" placeholder="0" oninput="S.sheet.kids['${a}']=this.value"><span>人</span></label>`).join('')}</div>
+    <label class="kids-off"><input type="checkbox" ${S.sheet.kidsOff ? 'checked' : ''} onchange="S.sheet.kidsOff=this.checked"> この職員が休みの日は、子どもも休む</label>
+    <div class="note" style="margin-top:4px">シフトの判定・自動作成で、<b>この職員が退勤した時間から、子どもも一緒に降園した</b>として園児数を減らして計算します（職員がギリギリの日に役立ちます）。</div></div>`;
 }
 
 async function resetStaffPin() {
