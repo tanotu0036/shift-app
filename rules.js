@@ -802,8 +802,9 @@ const ShiftRules = (() => {
     const ba = rules.休みの前後 || {};
     const baOf = day => ba[day.sat ? '土曜' : '平日'] || ba;   // 以前の形（平日・土曜共通）にも対応
     let prefOn = true;
-    const preOff = (st, day) => prefOn && !!baOf(day).前日早く && day.d < days.length && isOffLike(kindAt(st.id, days[day.d].ds));
-    const postOff = (st, day) => prefOn && !!baOf(day).翌日遅く && day.d >= 2 && isOffLike(kindAt(st.id, days[day.d - 2].ds));
+    //  日曜・祝日（休園日）は数えない。開園日の「×・休・有・夏季」だけ
+    const preOff = (st, day) => prefOn && !!baOf(day).前日早く && day.d < days.length && days[day.d].open && isOffLike(kindAt(st.id, days[day.d].ds));
+    const postOff = (st, day) => prefOn && !!baOf(day).翌日遅く && day.d >= 2 && days[day.d - 2].open && isOffLike(kindAt(st.id, days[day.d - 2].ds));
     // 早い番・遅い番からどれだけ離れているか（時間）。休みの前日は早く、次の日は遅く
     const workPats = ctx.patterns.filter(p => p.種別 === '勤務').map(p => cellInfo({ 記号: p.記号 }, patMap)).filter(i => i.start != null);
     const minStart = workPats.length ? Math.min(...workPats.map(i => i.start)) : 0;
