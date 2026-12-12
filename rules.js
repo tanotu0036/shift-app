@@ -1003,6 +1003,7 @@ const ShiftRules = (() => {
     // (d) まだ配置基準などのエラーがある日は、自動で入れた公休を余裕のある日と入れ替える
     const openDays = days.filter(d => d.open);
     const bad = {};
+    const moved = new Set();   // 休みを動かした日の前日・次の日（あとで番を組み直す）
     openDays.forEach(d => bad[d.ds] = dayBad(d));
     const maxRun = sid => {
       let run = 0, m = 0;
@@ -1045,7 +1046,20 @@ const ShiftRules = (() => {
       delete autoOff[st.id][D.ds]; autoOff[st.id][E.ds] = true;
       assignDay(D); assignDay(E);
       bad[D.ds] = dayBad(D); bad[E.ds] = dayBad(E);
+      [D, E].forEach(X => [X.d - 2, X.d].forEach(i => { if (days[i] && days[i].open) moved.add(i); }));
     }
+    // 休みを動かすと、その前日・次の日が「休みの前日・次の日」に変わる。その日の番を組み直して、悪くならなければ使う
+    [...moved].sort((a, b) => a - b).forEach(i => {
+      const day = days[i];
+      if (!(baOf(day).前日早く || baOf(day).翌日遅く)) return;
+      const snap = {}; staff.forEach(st => { snap[st.id] = out[st.id][day.ds] ? clone(out[st.id][day.ds]) : null; });
+      const sc = clone(cnt), b0 = dayBad(day);
+      assignDay(day);
+      if (dayBad(day) > b0 + 1e-9) {
+        staff.forEach(st => { if (snap[st.id]) out[st.id][day.ds] = snap[st.id]; else delete out[st.id][day.ds]; });
+        Object.keys(sc).forEach(k => cnt[k] = sc[k]);
+      }
+    });
     // 半休の希望：入った番を「半5」（午前半休＝後半だけ勤務）・「1半」（午後半休＝前半だけ勤務）にする
     staff.forEach(st => days.forEach(day => {
       const req = (rq[st.id] || {})[day.ds];
