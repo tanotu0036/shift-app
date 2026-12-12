@@ -97,6 +97,9 @@ async function loadBoot() {
     localStorage.setItem('shift_garden', S.garden);
     S.loading = false;
     pickDefaultMonth();
+    // 最初のページ：作成者はシフト表、職員は希望提出
+    if (!S.navInit) { S.navInit = true; S.nav = isCreator() ? 'shift' : 'request'; }
+    if (!isCreator()) S.nav = S.nav === 'settings' ? 'settings' : 'request';
     if (S.nav === 'request') await loadRequests();
     else if (S.nav === 'overview') await loadOverview();
     else if (S.nav === 'shift') await loadShift();
@@ -148,7 +151,7 @@ async function doLogin() {
     localStorage.setItem('shift_token', res.token);
     S.garden = res.me.園;
     S.login = { list: S.login.list, garden: '', staff: null, pin: '', busy: false, error: '' };
-    S.nav = 'request';
+    S.navInit = false;
     await loadBoot();
   } catch (e) {
     S.login.busy = false; S.login.error = e.message; render();
