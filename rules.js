@@ -26,9 +26,8 @@ const ShiftRules = (() => {
     休憩: { 対象時間: 6, 長さ: 60, 除外: 60 },
     休憩を判定する: false,      // 休憩で抜ける時間も配置基準を満たすかを、判定・自動作成に入れるか（初期値は入れない）
     連勤上限: 5,
-    数えないクラス: ['給食室', '事務室'],
-    自動作成しないクラス: ['給食室'],
-    園長を外す: true,           // 職種が「園長」の職員は、人数に数えず、自動作成もしない   // このクラスの職員のシフトは自動作成しない（入っているセルはそのまま）   // このクラスの職員は、配置基準・番の人数・出勤人数に数えない
+    数えないクラス: ['給食室', '事務室', '園長'],   // このクラスの職員は、配置基準・番の人数・出勤人数に数えない（「園長」は職種が園長の職員）
+    自動作成しないクラス: ['給食室', '園長'],      // このクラスの職員のシフトは自動作成しない（入っているセルはそのまま）
     使わない番: [],            // 自動作成で入れない番（個人条件の「入れる番」で選んだ人は別）
     遅番の翌日早番NG: true,     // 遅番の次の日に早番を入れない
     ほかの遅番なし: true,       // その日の遅番（平日8番など）のほかに、遅番の印がある番（7番など）を自動で入れない
@@ -338,7 +337,7 @@ const ShiftRules = (() => {
     // 給食室・事務室など（ルールの「数えないクラス」）の職員は、配置基準にも番の人数にも数えない
     const noCls = rules.数えないクラス || [];
     const isNoCls = cls => clsMatch(noCls, cls);
-    ctx.staff = ctx.staff.map(st => (isNoCls(st.担当クラス) || isDirector(rules, st)) ? Object.assign({}, st, { 配置区分: '加算職員', 数えない: true }) : st);
+    ctx.staff = ctx.staff.map(st => (isNoCls(st.担当クラス) || isDirector(noCls, st)) ? Object.assign({}, st, { 配置区分: '加算職員', 数えない: true }) : st);
     H_RATIO = Math.min(1, Math.max(0, (Number(rules.保育士割合) || 50) / 100));
     const patMap = {};
     ctx.patterns.forEach(p => patMap[p.記号] = p);
@@ -358,8 +357,8 @@ const ShiftRules = (() => {
   function clsMatch(list, cls) {
     return !!cls && (list || []).some(c => c === cls || (c === '給食室' && /給食|調理|厨房/.test(cls)) || (c === '事務室' && /事務/.test(cls)));
   }
-  // 園長（ルール「園長を外す」がオンのとき、人数に数えず自動作成もしない）
-  function isDirector(rules, st) { return rules.園長を外す !== false && String(st.職種名 || '').trim() === '園長'; }
+  // リストに「園長」があるとき、職種（または担当クラス）が園長の職員
+  function isDirector(list, st) { return (list || []).includes('園長') && (String(st.職種名 || '').trim() === '園長' || String(st.担当クラス || '').trim() === '園長'); }
   function condOf(ctx, sid) { return (ctx.conds && ctx.conds[sid]) || {}; }
   // ---------- 職員の子ども（園に通っている子どもは、親の退勤と一緒に降園する） ----------
   function kidsOf(ctx, sid) { const k = condOf(ctx, sid).子ども; return k && AGE_GROUPS.some(a => Number(k[a]) > 0) ? k : null; }
@@ -632,7 +631,7 @@ const ShiftRules = (() => {
   function generate(ctx, mode) {
     const { rules, patMap, days, slots } = prepare(ctx);
     // 自動作成しないクラス（給食室など）の職員は、入っているセルをそのまま残す
-    const skipped = ctx.staff.filter(st => clsMatch(rules.自動作成しないクラス, st.担当クラス) || isDirector(rules, st));
+    const skipped = ctx.staff.filter(st => clsMatch(rules.自動作成しないクラス, st.担当クラス) || isDirector(rules.自動作成しないクラス, st));
     const staff = ctx.staff.filter(st => !skipped.includes(st));
     const rq = ctx.requests || {};
     const out = {};
