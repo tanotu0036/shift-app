@@ -89,12 +89,14 @@ function rulesPageHTML() {
     <div class="rp-form">
       ${ShiftRules.AGE_GROUPS.map(g => `<label>${g}</label><div class="rp-inline">児童 ${num('割る数.' + g, r.割る数[g], 1, '70px')} 人に保育従事者1人</div>`).join('')}
       <label>最低人数</label><div class="rp-inline">${num('最低人数', r.最低人数, 1, '70px')} 人（児童がいる時間はつねに）</div>
-      <label>保育士の割合</label><select class="input" onchange="rpNum('保育士割合', this.value)">${[50, 75, 100].map(x => `<option value="${x}" ${Number(r.保育士割合) === x ? 'selected' : ''}>${x}%（保育士比率${x}%型）</option>`).join('')}</select>
+      <label>保育士比率（申請区分）</label><select class="input" onchange="rpNum('保育士割合', this.value)">${[50, 75, 100].map(x => `<option value="${x}" ${Number(r.保育士割合) === x ? 'selected' : ''}>${x}%（運営費の単価の区分）</option>`).join('')}</select>
+      <label>30分ごとの保育士</label><select class="input" onchange="rpNum('時間帯の保育士割合', this.value)">${[[50, '半数以上（助成の最低条件）'], [75, '4分の3以上（定員20人以上の保育事業者型）'], [100, '全員（いつも保育士だけで配置）']].map(([x, t]) => `<option value="${x}" ${Number(r.時間帯の保育士割合 || 50) === x ? 'selected' : ''}>${t}</option>`).join('')}</select>
     </div>
     <div class="rp-sub">配置・番の人数に数えないクラス <span class="muted">（このクラスの職員は、保育士でも人数に数えません。「園長」は職種が園長の職員）</span></div>
     <div class="chips" style="margin-bottom:8px">${CLASSES.concat(['園長']).map(c => `<button class="chip chip-sm ${(r.数えないクラス || []).includes(c) ? 'on' : ''}" onclick="rpToggle('数えないクラス', '${esc(c)}')">${esc(c)}</button>`).join('')}</div>
     <div class="rp-sub">自動作成しないクラス <span class="muted">（このクラスの職員のシフトは、手で入れたままにします）</span></div>
     <div class="chips" style="margin-bottom:8px">${CLASSES.concat(['園長']).map(c => `<button class="chip chip-sm ${(r.自動作成しないクラス || []).includes(c) ? 'on' : ''}" onclick="rpToggle('自動作成しないクラス', '${esc(c)}')">${esc(c)}</button>`).join('')}</div>
+    <div class="note" style="margin-bottom:6px"><b>保育士比率（申請区分）</b>は、月次報告と同じく<b>その月の常勤換算</b>で判定します（保育士の常勤換算の合計 ÷ 在籍人数から計算した必要な保育従事者数）。在籍人数は下の「クラスと在籍人数」を使います。<b>30分ごとの保育士</b>は、その時間にいる保育従事者のうち保育士が何割いるかの判定です。</div>
     <div class="note">必要数＝各年齢の（児童数÷人数を小数第1位で切り捨て）の合計＋1を四捨五入。3歳15・4歳以上25は配置改善加算の基準（加算なしなら20・30）。${r.休憩を判定する ? '休憩で抜ける時間帯も、この基準を満たすか判定します。' : '休憩は配置の計算に入れていません（出勤している人をそのまま数えます）。'}</div></div>`;
 
   const shifts = `<div class="rp-card"><h4><i class="ti ti-sunrise"></i>早番・遅番</h4>

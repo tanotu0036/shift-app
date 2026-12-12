@@ -20,7 +20,8 @@ const ShiftRules = (() => {
     休園曜日: [0],                // 0=日曜
     割る数: { '0歳': 3, '1・2歳': 6, '3歳': 15, '4歳以上': 25 },
     最低人数: 2,
-    保育士割合: 50,             // 保育従事者のうち保育士の割合（%）。企業主導型の類型：50%型・75%型・100%型
+    保育士割合: 50,             // 運営費の申請区分（保育士比率 50%・75%・100%）。月の常勤換算で判定する（月次報告と同じ見方）
+    時間帯の保育士割合: 50,     // 30分ごとの判定で、保育従事者のうち保育士が何%以上いるか（助成の最低条件：半数以上。定員20人以上の保育事業者型は75%）
     早番: { 番: '1', 人数: 2 },
     遅番: { 平日: '8', 土曜: '7', 人数: 2 },
     休憩: { 対象時間: 6, 長さ: 60, 除外: 60 },
@@ -338,7 +339,7 @@ const ShiftRules = (() => {
     const noCls = rules.数えないクラス || [];
     const isNoCls = cls => clsMatch(noCls, cls);
     ctx.staff = ctx.staff.map(st => (isNoCls(st.担当クラス) || isDirector(noCls, st)) ? Object.assign({}, st, { 配置区分: '加算職員', 数えない: true }) : st);
-    H_RATIO = Math.min(1, Math.max(0, (Number(rules.保育士割合) || 50) / 100));
+    H_RATIO = Math.min(1, Math.max(0, (Number(rules.時間帯の保育士割合) || 50) / 100));
     const patMap = {};
     ctx.patterns.forEach(p => patMap[p.記号] = p);
     const n = daysIn(ctx.ym);
@@ -581,7 +582,28 @@ const ShiftRules = (() => {
     });
 
     issues.sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1));
-    return { rules, days, slots, staffSum, daySum, cellFlags, issues };
+    // ---- 月の保育士比率（月次報告と同じ見方：常勤換算） ----
+    //  必要な保育従事者数＝在籍人数から（年齢区分ごとの人数÷割る数を小数第1位で切り捨て）の合計＋1を四捨五入
+    //  保育士の常勤換算＝保育士の常勤換算の合計＋みなし保育士（1名まで）。加算職員・数えないクラスは入れない
+    const monthly = (() => {
+      const g = {}; AGE_GROUPS.forEach(a => g[a] = 0);
+      (rules.児童 || []).forEach(c => { if (g[c.区分] !== undefined) g[c.区分] += Number(c.人数) || 0; });
+      const kids = AGE_GROUPS.reduce((a, k) => a + g[k], 0);
+      if (!kids || !anyAssigned) return null;
+      let x = 0; AGE_GROUPS.forEach(a => { x += rdown1(g[a] / (Number(rules.割る数[a]) || 1)); });
+      const need = Math.round(x + 1);
+      let h = 0, k = 0; const m = [];
+      staff.forEach(st => { const f = (staffSum[st.id] || {}).fte; if (!f) return; const c = category(st); if (c === 'H') h += f; else if (c === 'M') m.push(f); else if (c === 'K') k += f; });
+      const mm = m.length ? Math.min(1, Math.max(...m)) : 0;
+      const hEff = h + mm, target = Number(rules.保育士割合) || 50;
+      const ratio = need ? Math.floor(hEff / need * 1000) / 10 : 0;
+      return { kids, need, hFte: Math.round(hEff * 100) / 100, kFte: Math.round(k * 100) / 100, ratio, target, ok: ratio >= target && hEff + k >= need };
+    })();
+    if (monthly && !monthly.ok) {
+      if (monthly.hFte + monthly.kFte < monthly.need) issues.unshift({ level: 'error', msg: `月の保育従事者が足りません：常勤換算 ${(monthly.hFte + monthly.kFte).toFixed(2)}人（必要 ${monthly.need}人・在籍${monthly.kids}人から計算）` });
+      if (monthly.ratio < monthly.target) issues.unshift({ level: 'error', msg: `月の保育士比率が${monthly.ratio}%です（申請区分 ${monthly.target}%）：保育士の常勤換算 ${monthly.hFte.toFixed(2)}人 ÷ 必要な保育従事者 ${monthly.need}人` });
+    }
+    return { rules, days, slots, staffSum, daySum, cellFlags, issues, monthly };
   }
 
   // ---------- 休憩の割り当て ----------

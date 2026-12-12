@@ -95,6 +95,7 @@ function shiftHTML() {
     <button class="btn ${SH.dirty ? 'btn-primary' : 'btn-ghost'} btn-sm" id="shSave" onclick="saveShift()" ${SH.busy ? 'disabled' : ''}><i class="ti ti-device-floppy"></i>${SH.busy ? '保存中…' : SH.dirty ? '保存する' : '保存済み'}</button>
     <button class="btn btn-ghost btn-sm issue-btn" onclick="SH.showIssues=!SH.showIssues;render()">
       <span class="dot-e">●</span>${nErr} <span class="dot-w">●</span>${nWarn} <i class="ti ti-chevron-${SH.showIssues ? 'up' : 'down'}"></i></button>
+    ${ev.monthly ? `<span class="ratio-badge ${ev.monthly.ratio >= ev.monthly.target ? 'ok' : 'ng'}" title="月次報告と同じ見方：保育士の常勤換算 ${ev.monthly.hFte.toFixed(2)}人 ÷ 必要な保育従事者 ${ev.monthly.need}人（在籍${ev.monthly.kids}人から計算）">保育士比率 ${Math.min(100, ev.monthly.ratio)}%<small>（申請 ${ev.monthly.target}%）</small></span>` : ''}
     <select class="input sh-state" onchange="changeMonthState(this.value)">${S.boot.constants.MONTH_STATES.map(s => `<option ${s === m.状態 ? 'selected' : ''}>${s}</option>`).join('')}</select>
     <span class="sh-spacer"></span>
     <span class="move-dir" title="記号を入れたあと、どちらのマスへ進むか（この端末に保存）">入力後<button class="${moveDir() === 'right' ? 'on' : ''}" onclick="setMoveDir('right')">→ 右</button><button class="${moveDir() === 'down' ? 'on' : ''}" onclick="setMoveDir('down')">↓ 下</button></span>
