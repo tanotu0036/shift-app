@@ -25,7 +25,8 @@ const ShiftRules = (() => {
     遅番: { 平日: '8', 土曜: '7', 人数: 2 },
     休憩: { 対象時間: 6, 長さ: 60, 除外: 60 },
     連勤上限: 5,
-    数えないクラス: ['給食室', '事務室'],   // このクラスの職員は、配置基準・番の人数・出勤人数に数えない
+    数えないクラス: ['給食室', '事務室'],
+    自動作成しないクラス: ['給食室'],   // このクラスの職員のシフトは自動作成しない（入っているセルはそのまま）   // このクラスの職員は、配置基準・番の人数・出勤人数に数えない
     使わない番: [],            // 自動作成で入れない番（個人条件の「入れる番」で選んだ人は別）
     遅番の翌日早番NG: true,     // 遅番の次の日に早番を入れない
     番の組み方: [],            // 早番・遅番以外の番を、優先順に何人ずつ入れるか [{番, 人数, 優先, 曜日:'毎日'|'平日'|'土曜'}]
@@ -333,7 +334,7 @@ const ShiftRules = (() => {
     ctx.staff = (ctx.staff || []).map(st => ((ctx.conds && ctx.conds[st.id] && ctx.conds[st.id].加算) || []).length ? Object.assign({}, st, { 配置区分: '加算職員' }) : st);
     // 給食室・事務室など（ルールの「数えないクラス」）の職員は、配置基準にも番の人数にも数えない
     const noCls = rules.数えないクラス || [];
-    const isNoCls = cls => !!cls && noCls.some(c => c === cls || (c === '給食室' && /給食|調理|厨房/.test(cls)) || (c === '事務室' && /事務/.test(cls)));
+    const isNoCls = cls => clsMatch(noCls, cls);
     ctx.staff = ctx.staff.map(st => isNoCls(st.担当クラス) ? Object.assign({}, st, { 配置区分: '加算職員', 数えない: true }) : st);
     H_RATIO = Math.min(1, Math.max(0, (Number(rules.保育士割合) || 50) / 100));
     const patMap = {};
@@ -350,6 +351,10 @@ const ShiftRules = (() => {
     return { rules, patMap, days, slots };
   }
 
+  // クラス名がリストに当てはまるか（給食室は「調理」「厨房」、事務室は「事務」などの書き方も当てはまる）
+  function clsMatch(list, cls) {
+    return !!cls && (list || []).some(c => c === cls || (c === '給食室' && /給食|調理|厨房/.test(cls)) || (c === '事務室' && /事務/.test(cls)));
+  }
   function condOf(ctx, sid) { return (ctx.conds && ctx.conds[sid]) || {}; }
   // ---------- 職員の子ども（園に通っている子どもは、親の退勤と一緒に降園する） ----------
   function kidsOf(ctx, sid) { const k = condOf(ctx, sid).子ども; return k && AGE_GROUPS.some(a => Number(k[a]) > 0) ? k : null; }
@@ -621,7 +626,9 @@ const ShiftRules = (() => {
   // ============================================================
   function generate(ctx, mode) {
     const { rules, patMap, days, slots } = prepare(ctx);
-    const staff = ctx.staff;
+    // 自動作成しないクラス（給食室など）の職員は、入っているセルをそのまま残す
+    const skipped = ctx.staff.filter(st => clsMatch(rules.自動作成しないクラス, st.担当クラス));
+    const staff = ctx.staff.filter(st => !skipped.includes(st));
     const rq = ctx.requests || {};
     const out = {};
     staff.forEach(st => out[st.id] = mode === 'fill' ? clone((ctx.shifts || {})[st.id] || {}) : {});
@@ -1040,6 +1047,7 @@ const ShiftRules = (() => {
       if (!c || !patMap[c.記号] || patMap[c.記号].種別 !== '勤務') return;
       out[st.id][day.ds] = { 記号: req.種別 === '午前半休希望' ? '半' + c.記号 : c.記号 + '半', 調整: '' };
     }));
+    skipped.forEach(st => { out[st.id] = clone((ctx.shifts || {})[st.id] || {}); });
     return out;
   }
 
