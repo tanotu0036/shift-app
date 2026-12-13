@@ -127,7 +127,8 @@ function shiftTableHTML() {
   const dcls = day => !day.open ? 'closed' : day.sat ? 'sat' : '';
 
   // ---- 見出し ----
-  let head = `<tr><th class="sticky th-month"><div class="th-ym">${esc(ymLabel(SH.month))}</div><div class="th-sub">職員</div></th>`;
+  const [yy, mm] = String(SH.month || "").split("-");
+  let head = `<tr><th class="sticky th-month"><div class="th-ym"><span class="th-y">${esc(yy)}年</span><span class="th-m">${Number(mm)}月</span></div></th>`;
   days.forEach(day => {
     const ds = ev.daySum[day.ds];
     const st = ds.status === 'error' ? '<span class="st-e">✕</span>' : ds.status === 'warn' ? '<span class="st-w">!</span>' : ds.status === 'ok' ? '<span class="st-o">○</span>' : '';
