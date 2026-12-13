@@ -1243,7 +1243,15 @@ function settingsHTML() {
       <div class="section"><div class="section-title"><i class="ti ti-adjustments"></i>シフト作成ルール（${esc(S.garden)}）</div></div>
       <div class="card"><div class="row tap" onclick="go('rules')"><div class="row-main"><div class="row-title">開所時間・配置基準・早番遅番・休憩・園児数・細かいルール</div>
         <div class="row-sub">${S.boot.rules ? '設定済み' : '初期値（たの津の勤務表をもとにした値）'}</div></div><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div></div>
-      <div class="note" style="padding:0 14px 4px">職員ごとの条件（入れる番・固定休・労働時間など）は、職員タブで各職員の「個人条件」から設定します。</div>`;
+      <div class="note" style="padding:0 14px 4px">職員ごとの条件（入れる番・固定休・労働時間など）は、職員タブで各職員の「個人条件」から設定します。</div>
+
+      <div class="section"><div class="section-title"><i class="ti ti-shield-lock"></i>権限のちがい</div></div>
+      <div class="card role-help">
+        <div class="row"><div class="row-main"><div class="row-title">職員</div><div class="row-sub">希望提出（自分の希望の入力と、確定した自分のシフトを見る）と、設定（PINの変更・週の始まり・アプリの色）だけ使えます。ほかの職員の希望・シフト・個人条件は見られません。</div></div></div>
+        <div class="row"><div class="row-main"><div class="row-title">作成者</div><div class="row-sub">メニュー（希望提出・希望一覧・シフト表・職員・ルール・設定）をすべて使えます。</div></div></div>
+        <div class="row"><div class="row-main"><div class="row-title">管理者</div><div class="row-sub">作成者のできることに加えて、ほかの人を管理者にしたり、管理者のPINをリセットしたり、管理者を削除したりできます。</div></div></div>
+      </div>
+      <div class="note" style="padding:0 14px 4px">権限は、職員タブで各職員を開いて変えられます。</div>`;
 
     const pats = S.boot.patterns || [];
     html += `<div class="section" style="display:flex;justify-content:space-between;align-items:center">
