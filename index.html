@@ -6,7 +6,7 @@
 <title>保育園 シフト</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
-<script src="themes.js?v=82"></script>
+<script src="themes.js?v=83"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
@@ -227,7 +227,7 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .sh-tbl thead th{line-height:1.15}
 /* 休園日（日曜・祝日など）の列は、クラスの色を重ねず濃いめのピンクで目立たせる */
 .sh-tbl .closed{background:#F2C3B4}
-.sh-tbl tr.cc-row td.cell.closed{background-image:none}
+.sh-tbl tr.cc-row td.cell.closed,.sh-tbl:not(.no-sat) tr.cc-row td.cell.sat{background-image:none}
 .sh-tbl .sat{background:var(--bl-l)}
 .sh-tbl.no-sat tr:not(.foot) td.sat{background-color:transparent}
 /* 行事の行（縦書き・上ぞろえ。サンプルの勤務表と同じ） */
@@ -496,11 +496,11 @@ html.themed .tbl td.c-paid{color:var(--paid,#3E9B5F)}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=82"></script>
-<script src="mock.js?v=82"></script>
-<script src="api.js?v=82"></script>
-<script src="app.js?v=82"></script>
-<script src="shift.js?v=82"></script>
-<script src="rulespage.js?v=82"></script>
+<script src="rules.js?v=83"></script>
+<script src="mock.js?v=83"></script>
+<script src="api.js?v=83"></script>
+<script src="app.js?v=83"></script>
+<script src="shift.js?v=83"></script>
+<script src="rulespage.js?v=83"></script>
 </body>
 </html>
