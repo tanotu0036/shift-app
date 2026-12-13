@@ -155,7 +155,9 @@ function shiftTableHTML() {
       const reqTitle = r ? (r.種別 === '番希望' ? r.値 + '番希望' : r.種別 === '時間希望' ? '時間希望：' + r.値 : r.種別) : '';
       const title = [reqTitle, ...flags.map(f => f.msg)].filter(Boolean).join('\n');
       const ghost = !c && r ? `<span class="ghost">${esc(r.種別 === '休み希望' ? symOfType('×') : r.種別 === '有給希望' ? symOfType('有') : r.種別 === '番希望' ? r.値 : r.種別 === '午前半休希望' ? '前半' : r.種別 === '午後半休希望' ? '後半' : r.種別 === '夏季休暇希望' ? '夏季' : '時')}</span>` : '';
-      tds += `<td class="cell ${dcls(day)} ${cellKindClass(info)} ${fl} ${sel}" title="${esc(title)}" data-k="${st.id}|${day.ds}" onclick="selCell('${st.id}','${day.ds}',event)" onmousedown="cellDown('${st.id}','${day.ds}',event)" onmouseenter="cellEnter('${st.id}','${day.ds}')">${esc(cellText(c))}${ghost}${r ? '<span class="req-dot"></span>' : ''}</td>`;
+      const col = cellColorOf(st.id, day.ds);
+      const title2 = [col ? col.名前 : '', title].filter(Boolean).join('\n');
+      tds += `<td class="cell ${dcls(day)} ${cellKindClass(info)} ${fl} ${sel} ${col ? 'colored' : ''}" ${col ? `style="background:${esc(col.色)};color:${textOn(col.色)}"` : ''} title="${esc(title2)}" data-k="${st.id}|${day.ds}" onclick="selCell('${st.id}','${day.ds}',event)" onmousedown="cellDown('${st.id}','${day.ds}',event)" onmouseenter="cellEnter('${st.id}','${day.ds}')">${esc(cellText(c))}${ghost}${r ? '<span class="req-dot"></span>' : ''}</td>`;
     });
     const offCls = sum.assigned && sum.off !== sum.offTarget ? 'bad' : '';
     const vals = [
@@ -388,6 +390,7 @@ function paletteHTML() {
     <div class="pal-row"><span class="pal-lbl">休み</span><div class="pal-btns">${off}
       <button class="pal-btn pal-half" onclick="halfCell(true)" title="前半だけ勤務して後半は半休">${esc(ex)}半</button>
       <button class="pal-btn pal-half" onclick="halfCell(false)" title="前半は半休で後半だけ勤務">半${esc(ex)}</button></div></div>
+    <div class="pal-row"><span class="pal-lbl">色</span><div class="pal-btns">${colorPaletteBtns()}</div></div>
     <div class="pal-row"><span class="pal-lbl">調整</span><div class="pal-btns">
       ${[-2, -1.5, -1, -0.5, 0.5, 1, 1.5, 2].map(v => `<button class="pal-btn pal-adj" onclick="adjCell(${v})" title="${v > 0 ? v + '時間のばす' : -v + '時間へらす'}">${v > 0 ? '+' + v : '−' + (-v)}</button>`).join('')}
       <button class="pal-btn pal-adj" onclick="customCell()">時刻</button>
@@ -743,8 +746,68 @@ function legendRowHTML(n) {
   return `<tr class="legend-row"><td colspan="${n}"><details class="legend-in" ${open ? 'open' : ''} ontoggle="localStorage.setItem('shift_legend_closed', this.open ? '0' : '1')">
     <summary><i class="ti ti-clock"></i>シフト時間表<span class="fold-hint"><span class="when-open">たたむ</span><span class="when-closed">ひらく</span><i class="ti ti-chevron-down"></i></span></summary>
     <div class="legend-grid">${work.map(p => `<div class="lg-item"><b>${esc(p.記号)}</b><span>${esc(t(p.開始))}〜${esc(t(p.終了))}</span></div>`).join('')}
-      ${rest.map(p => `<div class="lg-item lg-rest"><b>${esc(p.記号)}</b><span>${esc(KIND_LABEL[p.種別] || p.種別)}</span></div>`).join('')}</div>
+      ${rest.map(p => `<div class="lg-item lg-rest"><b>${esc(p.記号)}</b><span>${esc(KIND_LABEL[p.種別] || p.種別)}</span></div>`).join('')}
+      ${colorLabels().map(x => `<div class="lg-item lg-color"><b style="background:${esc(x.色)}"></b><span>${esc(x.名前)}</span></div>`).join('')}</div>
   </details></td></tr>`;
+}
+
+// ---------- マスの色（研修・行事の担当など） ----------
+// ルールJSON「色ラベル」[{id, 名前, 色}]、「マス色」{ 'YYYY-MM': { 職員id: { '13'（日）: ラベルid } } }。押したらすぐ保存（行事と同じ）
+const COLOR_LABEL_DEFAULT = [
+  { id: 'c1', 名前: '研修', 色: '#F08BC0' },
+  { id: 'c2', 名前: '行事の担当', 色: '#7CCFF0' },
+  { id: 'c3', 名前: 'ほかの園へ応援', 色: '#F5C26B' },
+];
+function colorLabels() { const l = curRules().色ラベル; return Array.isArray(l) ? l : COLOR_LABEL_DEFAULT; }
+function cellColorOf(sid, ds) {
+  const id = ((((curRules().マス色 || {})[String(ds).slice(0, 7)]) || {})[sid] || {})[String(Number(String(ds).slice(8)))];
+  return id ? colorLabels().find(x => x.id === id) || null : null;
+}
+// 背景の色に合わせて、読みやすい文字の色（白か濃い茶）
+function textOn(hex) {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || '')); if (!m) return '#2E2A26';
+  const [r, g, b] = [m[1], m[2], m[3]].map(x => parseInt(x, 16));
+  return (r * 299 + g * 587 + b * 114) / 1000 < 140 ? '#FFFFFF' : '#2E2A26';
+}
+function colorPaletteBtns() {
+  const cells = selRange();
+  return colorLabels().map(x => { const on = cells.length && cells.every(c => (cellColorOf(c.sid, c.ds) || {}).id === x.id);
+    return `<button class="pal-btn pal-color ${on ? 'on' : ''}" style="background:${esc(x.色)};color:${textOn(x.色)}" onclick="setCellColor('${esc(x.id)}')" title="選んだマスを「${esc(x.名前)}」の色にする（もう一度押すと外す）">${esc(x.名前)}</button>`; }).join('')
+    + `<button class="pal-btn pal-clear" onclick="setCellColor('')" title="選んだマスの色を消す"><i class="ti ti-droplet-off"></i></button>`
+    + `<button class="pal-btn" onclick="openColorLabels()" title="色の項目を追加・変更する"><i class="ti ti-pencil"></i>項目</button>`;
+}
+async function setCellColor(id) {
+  const cells = selRange(); if (!cells.length) return;
+  const all = JSON.parse(JSON.stringify(curRules().マス色 || {}));
+  const ym = SH.month, m = all[ym] = all[ym] || {};
+  const off = id && cells.every(c => (cellColorOf(c.sid, c.ds) || {}).id === id);   // 全部その色なら外す
+  cells.forEach(({ sid, ds }) => {
+    const d = String(Number(ds.slice(8)));
+    m[sid] = m[sid] || {};
+    if (id && !off) m[sid][d] = id; else delete m[sid][d];
+    if (!Object.keys(m[sid]).length) delete m[sid];
+  });
+  if (!Object.keys(m).length) delete all[ym];
+  // 1年より前の月の色は消す（設定が大きくなりすぎないように）
+  const [y, mo] = ym.split('-').map(Number), limit = `${y - 1}-${String(mo).padStart(2, '0')}`;
+  Object.keys(all).forEach(k => { if (k < limit) delete all[k]; });
+  const lab = colorLabels().find(x => x.id === id);
+  await saveRulesPatch({ マス色: all }, !id || off ? '色を消しました' : `「${lab ? lab.名前 : ''}」の色にしました`);
+}
+function openColorLabels() { S.sheet = { type: 'colorlabels', list: JSON.parse(JSON.stringify(colorLabels())) }; render(); }
+function colorLabelSheetHTML() {
+  const l = S.sheet.list;
+  return `<div class="sheet-h"><h3>マスの色の項目</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
+    <div class="note" style="margin-bottom:10px">研修・行事の担当・ほかの園への応援など、マスに付ける色の項目です。名前と色を決めて保存すると、シフト表のマスを選んだときの「色」の欄に並びます。</div>
+    ${l.map((x, i) => `<div class="cl-row"><input type="color" class="cl-color" value="${esc(x.色)}" oninput="S.sheet.list[${i}].色=this.value"><input class="input" value="${esc(x.名前)}" maxlength="20" placeholder="項目の名前" oninput="S.sheet.list[${i}].名前=this.value"><button class="icon-btn" title="この項目を消す" onclick="S.sheet.list.splice(${i},1);render()"><i class="ti ti-trash"></i></button></div>`).join('')}
+    <button class="btn btn-ghost btn-sm" style="margin:4px 0 12px" onclick="S.sheet.list.push({id:'c'+Date.now().toString(36),名前:'',色:'#F5C26B'});render()"><i class="ti ti-plus"></i>項目を追加</button>
+    <div class="note" style="margin-bottom:10px">項目を消すと、その色を付けたマスの色も消えます。</div>
+    <button class="btn btn-green btn-block" onclick="saveColorLabels()"><i class="ti ti-check"></i>保存</button>`;
+}
+async function saveColorLabels() {
+  const l = S.sheet.list.map(x => ({ id: x.id, 名前: String(x.名前 || '').trim(), 色: x.色 })).filter(x => x.名前);
+  S.sheet = null;
+  await saveRulesPatch({ 色ラベル: l }, '色の項目を保存しました');
 }
 
 function ruleMemoHTML() {
