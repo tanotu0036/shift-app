@@ -100,6 +100,7 @@ function shiftHTML() {
     <span class="sh-spacer"></span>
     <span class="move-dir" title="記号を入れたあと、どちらのマスへ進むか（この端末に保存）">入力後<button class="${moveDir() === 'right' ? 'on' : ''}" onclick="setMoveDir('right')">→ 右</button><button class="${moveDir() === 'down' ? 'on' : ''}" onclick="setMoveDir('down')">↓ 下</button></span>
     <label class="sat-toggle" title="土曜日の列に色を付けるか（この端末に保存）"><input type="checkbox" ${satColorOn() ? 'checked' : ''} onchange="setSatColor(this.checked)">土曜の列に色</label>
+    <button class="btn btn-ghost btn-sm" onclick="openGroupSheet()" title="表の左に、クラスなどでまとめた列を出す"><i class="ti ti-layout-sidebar"></i>まとめ表示</button>
     <button class="btn btn-ghost btn-sm" onclick="openRulesSheet()"><i class="ti ti-adjustments"></i>ルール</button>
     <button class="btn btn-ghost btn-sm" onclick="copyShiftForExcel()"><i class="ti ti-clipboard-copy"></i>Excel用コピー</button>
     <button class="btn btn-ghost btn-sm" onclick="downloadShiftCSV()"><i class="ti ti-download"></i>CSV</button>
@@ -128,7 +129,9 @@ function shiftTableHTML() {
 
   // ---- 見出し ----
   const [yy, mm] = String(SH.month || "").split("-");
-  let head = `<tr><th class="sticky th-month"><div class="th-ym"><span class="th-y">${esc(yy)}年</span><span class="th-m">${Number(mm)}月</span></div></th>`;
+  const G = groupCells(d.staff);
+  SH.gcol = G ? 2 : 1;
+  let head = `<tr><th class="sticky th-month" colspan="${SH.gcol}"><div class="th-ym"><span class="th-y">${esc(yy)}年</span><span class="th-m">${Number(mm)}月</span></div></th>`;
   days.forEach(day => {
     const ds = ev.daySum[day.ds];
     const st = ds.status === 'error' ? '<span class="st-e">✕</span>' : ds.status === 'warn' ? '<span class="st-w">!</span>' : ds.status === 'ok' ? '<span class="st-o">○</span>' : '';
@@ -169,7 +172,7 @@ function shiftTableHTML() {
     const pmemo = ((d.conds || {})[st.id] || {}).メモ || '';
     const tip = [cm && cm.コメント ? '希望・連絡：' + cm.コメント : '', pmemo ? 'この人のルール：' + pmemo : ''].filter(Boolean).join('\n');
     const ccol = classColor(st.担当クラス, d.rules);
-    return `<tr class="${ccol ? 'cc-row' : ''} ${clsEnd ? 'cls-end' : ''}" style="${ccol ? `--cc:${esc(ccol)}` : ''}"><td class="sticky name-cell" title="${esc(tip)}" style="${ccol ? `background:${esc(ccol)};box-shadow:inset 5px 0 0 ${esc(ccol)}` : ''}">
+    return `<tr class="${ccol ? 'cc-row' : ''} ${clsEnd ? 'cls-end' : ''}" style="${ccol ? `--cc:${esc(ccol)}` : ''}">${G && G[si] ? G[si] : ''}<td class="sticky name-cell" title="${esc(tip)}" style="${ccol ? `background:${esc(ccol)};box-shadow:inset 5px 0 0 ${esc(ccol)}` : ''}">
       <div class="nm">${esc(st.職員名)}${cm && cm.コメント ? ' <i class="ti ti-message" style="color:var(--gd)"></i>' : ''}${pmemo ? ' <i class="ti ti-notes" style="color:var(--bl)"></i>' : ''}</div>
       <div class="cls">${esc([st.担当クラス, st.配置区分 !== '保育士' ? st.配置区分 : ''].filter(Boolean).join('・'))}</div></td>
       ${tds}${vals.map((v, i) => `<td class="sum ${i === 0 ? 'sum-first' : ''}">${v}</td>`).join('')}</tr>`;
@@ -177,7 +180,7 @@ function shiftTableHTML() {
 
   // ---- 下の集計 ----
   const foot = [];
-  const frow = (label, fn, cls = '') => foot.push(`<tr class="foot ${cls}"><td class="sticky">${label}</td>${days.map(day => `<td class="${dcls(day)}">${fn(day, ev.daySum[day.ds])}</td>`).join('')}<td colspan="${sumHeads.length}" class="sum-first"></td></tr>`);
+  const frow = (label, fn, cls = '') => foot.push(`<tr class="foot ${cls}"><td class="sticky" colspan="${SH.gcol}">${label}</td>${days.map(day => `<td class="${dcls(day)}">${fn(day, ev.daySum[day.ds])}</td>`).join('')}<td colspan="${sumHeads.length}" class="sum-first"></td></tr>`);
   // 出勤人数（全員）・配置人数（配置基準に数える人）を番ごとの人数の上に
   frow('出勤人数', (day, x) => x.workers || '', 'foot-top');
   frow('配置人数', (day, x) => x.placed || '');
@@ -199,7 +202,7 @@ function shiftTableHTML() {
   classes.forEach((c, i) => frow(`${classDot(c)}<span class="muted">${esc(c)}</span> 出勤`, (day, x) => x.open ? (x.classWork[c] || 0) : '', i === 0 ? 'foot-top' : ''));
 
 
-  return `<div class="tbl-wrap sh-wrap"><table class="tbl sh-tbl ${satColorOn() ? '' : 'no-sat'}"><thead>${head}</thead><tbody>${eventRowHTML(days, dcls, sumHeads.length)}${rows}${spacerRow(days.length + sumHeads.length + 1)}${legendRowHTML(days.length + sumHeads.length + 1)}${spacerRow(days.length + sumHeads.length + 1)}${foot.join('')}</tbody></table></div>`;
+  return `<div class="tbl-wrap sh-wrap"><table class="tbl sh-tbl ${satColorOn() ? '' : 'no-sat'} ${G ? 'grouped' : ''}"><thead>${head}</thead><tbody>${eventRowHTML(days, dcls, sumHeads.length)}${rows}${spacerRow(days.length + sumHeads.length + SH.gcol)}${legendRowHTML(days.length + sumHeads.length + SH.gcol)}${spacerRow(days.length + sumHeads.length + SH.gcol)}${foot.join('')}</tbody></table></div>`;
 }
 
 function round1(x) { return Math.round(x * 10) / 10; }
@@ -751,6 +754,68 @@ function legendRowHTML(n) {
   </details></td></tr>`;
 }
 
+// ---------- まとめ表示（表の左に、クラスなどでまとめた列） ----------
+// ルールJSON「まとめ表示」{ 使う: true, グループ: [{ id, 名前（改行可）, 色, 職員: [職員id] }] }
+// 表の並び順（職員タブの並べ替え）で、同じグループの人が続いていれば1つのマスにまとめる
+function groupConf() { const g = curRules().まとめ表示; return g && Array.isArray(g.グループ) ? g : { 使う: false, グループ: [] }; }
+function groupCells(staff) {
+  const g = groupConf(); if (!g.使う || !g.グループ.length) return null;
+  const of = {}; g.グループ.forEach(x => (x.職員 || []).forEach(id => of[id] = x));
+  const out = []; let i = 0;
+  while (i < staff.length) {
+    const grp = of[staff[i].id] || null; let j = i + 1;
+    while (j < staff.length && (of[staff[j].id] || null) === grp) j++;
+    out[i] = grp
+      ? `<td class="sticky grp-cell" rowspan="${j - i}" style="background:${esc(grp.色)};color:${textOn(grp.色)}"><div>${esc(grp.名前)}</div></td>`
+      : `<td class="sticky grp-cell grp-none" rowspan="${j - i}"></td>`;
+    i = j;
+  }
+  return out;
+}
+function openGroupSheet() { S.sheet = { type: 'groups', g: JSON.parse(JSON.stringify(groupConf())) }; if (!S.sheet.g.グループ.length) S.sheet.g.使う = true; render(); }
+function groupFromClasses() {
+  const staff = SH.data.staff, out = []; let cur = null;
+  staff.forEach((st, i) => {
+    if (!cur) { cur = { id: 'g' + Date.now().toString(36) + i, 名前: '', 色: classColor(st.担当クラス, SH.data.rules) || '#E8E4DA', 職員: [], cls: [] }; out.push(cur); }
+    cur.職員.push(st.id);
+    const c = String(st.担当クラス || '').trim(); if (c && !cur.cls.includes(c)) cur.cls.push(c);
+    if (boundaryAfter(staff, i, SH.data.rules)) cur = null;
+  });
+  out.forEach(x => { x.名前 = x.cls.join('\n'); delete x.cls; });
+  return out.filter(x => x.名前);   // クラスのない人（園長など）は空白のまま
+}
+function groupSheetHTML() {
+  const g = S.sheet.g, staff = SH.data.staff;
+  const owner = {}; g.グループ.forEach((x, gi) => (x.職員 || []).forEach(id => owner[id] = gi));
+  const card = (x, gi) => `<div class="grp-edit">
+      <div class="cl-row"><input type="color" class="cl-color" value="${esc(x.色)}" oninput="S.sheet.g.グループ[${gi}].色=this.value;this.closest('.grp-edit').querySelector('.grp-prev').style.background=this.value">
+        <textarea class="input grp-name" rows="2" placeholder="表示する文字（改行もできます）" oninput="S.sheet.g.グループ[${gi}].名前=this.value;this.closest('.grp-edit').querySelector('.grp-prev div').textContent=this.value">${esc(x.名前)}</textarea>
+        <span class="grp-prev" style="background:${esc(x.色)};color:${textOn(x.色)}"><div>${esc(x.名前)}</div></span>
+        <button class="icon-btn" title="このまとまりを消す" onclick="S.sheet.g.グループ.splice(${gi},1);render()"><i class="ti ti-trash"></i></button></div>
+      <div class="grp-members">${staff.map(st => { const o = owner[st.id]; return `<button class="chip grp-chip ${o === gi ? 'on' : o != null ? 'other' : ''}" onclick="groupToggle(${gi},'${st.id}')" title="${o != null && o !== gi ? 'ほかのまとまりに入っています（押すとこちらへ移します）' : ''}">${esc(st.職員名)}</button>`; }).join('')}</div>
+    </div>`;
+  return `<div class="sheet-h"><h3>まとめ表示</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
+    <div class="note" style="margin-bottom:10px">シフト表の左に、クラスなどでまとめた列を出します。まとまりごとに、表示する文字・色・入る職員を自由に決められます。表の並び順で続いている人は1つのマスにまとまります（並び順は職員タブの「並べ替え」）。どこにも入れない人の左は空白になります。</div>
+    <label class="rp-check" style="margin-bottom:10px"><input type="checkbox" ${g.使う ? 'checked' : ''} onchange="S.sheet.g.使う=this.checked">シフト表にまとめの列を出す</label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn btn-ghost btn-sm" onclick="if(!S.sheet.g.グループ.length||confirm('今のまとまりを消して、クラス（職員タブの境界線）から作り直しますか？')){S.sheet.g.グループ=groupFromClasses();render()}"><i class="ti ti-wand"></i>クラスから作る</button>
+      <button class="btn btn-ghost btn-sm" onclick="S.sheet.g.グループ.push({id:'g'+Date.now().toString(36),名前:'',色:'#E8E4DA',職員:[]});render()"><i class="ti ti-plus"></i>まとまりを追加</button></div>
+    ${g.グループ.map(card).join('') || '<div class="empty">まだありません。「クラスから作る」か「まとまりを追加」を押してください</div>'}
+    <button class="btn btn-green btn-block" style="margin-top:12px" onclick="saveGroups()"><i class="ti ti-check"></i>保存</button>`;
+}
+function groupToggle(gi, sid) {
+  const l = S.sheet.g.グループ, x = l[gi], had = (x.職員 || []).includes(sid);
+  l.forEach(y => y.職員 = (y.職員 || []).filter(id => id !== sid));
+  if (!had) x.職員.push(sid);
+  render();
+}
+async function saveGroups() {
+  const g = S.sheet.g;
+  const v = { 使う: !!g.使う, グループ: g.グループ.map(x => ({ id: x.id, 名前: String(x.名前 || '').replace(/\r/g, '').trim().slice(0, 40), 色: x.色, 職員: x.職員 || [] })).filter(x => x.名前 || x.職員.length) };
+  S.sheet = null;
+  await saveRulesPatch({ まとめ表示: v }, 'まとめ表示を保存しました');
+}
+
 // ---------- マスの色（研修・行事の担当など） ----------
 // ルールJSON「色ラベル」[{id, 名前, 色}]、「マス色」{ 'YYYY-MM': { 職員id: { '13'（日）: ラベルid } } }。押したらすぐ保存（行事と同じ）
 const COLOR_LABEL_DEFAULT = [
@@ -854,7 +919,7 @@ async function saveRulesPatch(patch, msg) {
 }
 function eventRowHTML(days, dcls, nSum) {
   const m = eventMap();
-  return `<tr class="ev-row"><td class="sticky ev-head">行事</td>${days.map(day => `<td class="ev-cell ${dcls(day)} ${SH.evDay === day.ds ? 'ev-sel' : ''}" onclick="openEventCell('${day.ds}')" title="押して行事を入力">${m[day.ds] ? `<div class="ev-txt">${esc(m[day.ds])}</div>` : ''}</td>`).join('')}<td colspan="${nSum}" class="sum-first"></td></tr>`;
+  return `<tr class="ev-row"><td class="sticky ev-head" colspan="${SH.gcol || 1}">行事</td>${days.map(day => `<td class="ev-cell ${dcls(day)} ${SH.evDay === day.ds ? 'ev-sel' : ''}" onclick="openEventCell('${day.ds}')" title="押して行事を入力">${m[day.ds] ? `<div class="ev-txt">${esc(m[day.ds])}</div>` : ''}</td>`).join('')}<td colspan="${nSum}" class="sum-first"></td></tr>`;
 }
 function openEventCell(ds) { SH.sel = null; SH.selEnd = null; SH.evDay = ds; render(); setTimeout(() => { const t = document.getElementById('evText'); if (t) t.focus(); }, 0); }
 // 行事を入れる日：行事の行を選んでいればその日、マスを選んでいれば選んだ範囲の日
