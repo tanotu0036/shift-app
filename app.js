@@ -1225,7 +1225,10 @@ function settingsHTML() {
     </div>`;
 
   if (isCreator()) {
-    const months = S.boot.months.slice().sort((a, b) => a.年月 < b.年月 ? 1 : -1);
+    const allMonths = S.boot.months.slice().sort((a, b) => a.年月 < b.年月 ? 1 : -1);
+    // 月が増えても下の欄が埋もれないように、新しい3か月だけ出す（残りはボタンで開く）
+    const MONTH_SHOW = 3, hidden = Math.max(0, allMonths.length - MONTH_SHOW);
+    const months = S.showAllMonths ? allMonths : allMonths.slice(0, MONTH_SHOW);
     html += `<div class="section" style="display:flex;justify-content:space-between;align-items:center">
         <div class="section-title" style="margin:0"><i class="ti ti-calendar-cog"></i>月の設定（${esc(S.garden)}）</div>
         <button class="btn btn-primary btn-sm" onclick="openMonthSheet('')"><i class="ti ti-plus"></i>月を追加</button></div>
@@ -1233,7 +1236,8 @@ function settingsHTML() {
           <div class="row-main"><div class="row-title">${ymLabel(m.年月)}</div>
           <div class="row-sub">公休 ${esc(m.公休数 || '-')}日${m.希望締切 ? '・締切 ' + fmtMD(m.希望締切) : ''}</div></div>
           <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(m.状態)}</span><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`).join('')
-        || '<div class="empty">まだありません</div>'}</div>
+        || '<div class="empty">まだありません</div>'}
+        ${hidden ? `<div class="row tap more-months" onclick="S.showAllMonths=!S.showAllMonths;render()"><div class="row-main"><div class="row-title">${S.showAllMonths ? '古い月をたたむ' : `古い月も表示する（${hidden}か月）`}</div></div><i class="ti ti-chevron-${S.showAllMonths ? 'up' : 'down'}" style="color:var(--tx3)"></i></div>` : ''}</div>
       <div class="note" style="padding:0 14px 4px">状態を「希望受付中」にすると、職員が希望を提出できるようになります。締切を過ぎるか「作成中」「確定」にすると、職員は変更できなくなります（作成者は代理入力で変更できます）。「確定」にすると、職員が自分のシフトを見られるようになります。</div>
 
       <div class="section"><div class="section-title"><i class="ti ti-adjustments"></i>シフト作成ルール（${esc(S.garden)}）</div></div>
