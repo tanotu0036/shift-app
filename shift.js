@@ -839,8 +839,7 @@ function colorPaletteBtns() {
   const cells = selRange();
   return colorLabels().map(x => { const on = cells.length && cells.every(c => (cellColorOf(c.sid, c.ds) || {}).id === x.id);
     return `<button class="pal-btn pal-color ${on ? 'on' : ''}" style="background:${esc(x.色)};color:${textOn(x.色)}" onclick="setCellColor('${esc(x.id)}')" title="選んだマスを「${esc(x.名前)}」の色にする（もう一度押すと外す）">${esc(x.名前)}</button>`; }).join('')
-    + `<button class="pal-btn pal-clear" onclick="setCellColor('')" title="選んだマスの色を消す"><i class="ti ti-droplet-off"></i></button>`
-    + `<button class="pal-btn" onclick="openColorLabels()" title="色の項目を追加・変更する"><i class="ti ti-pencil"></i>項目</button>`;
+    + `<button class="pal-btn pal-clear" onclick="setCellColor('')" title="選んだマスの色を消す"><i class="ti ti-droplet-off"></i></button>`;
 }
 async function setCellColor(id) {
   const cells = selRange(); if (!cells.length) return;
@@ -883,8 +882,8 @@ function palEditHTML() {
     <div class="note">シフト表でマスを選んだときに出るボタンを、ここでまとめて変えられます。</div>
     ${head('pat', 'ti-clock', '勤務・休みの番')}
     <div class="note">押すと、時間などを変えられます（設定タブの「勤務パターン」と同じです）。</div>
-    <div class="pe-pats">${pats.map(p => `<button class="pal-btn ${p.種別 !== '勤務' ? 'pal-off' : ''}" onclick="palPatternOpen('${esc(p.id)}')" title="${esc(p.開始 ? t(p.開始) + '〜' + t(p.終了) : p.種別)}"><b>${esc(p.記号)}</b><small>${esc(p.開始 ? t(p.開始) + '〜' + t(p.終了) : KIND_LABEL[p.種別] || p.種別)}</small></button>`).join('')}
-      <button class="pal-btn" onclick="palPatternOpen('')" title="番を追加"><i class="ti ti-plus"></i></button></div>
+    <div class="pe-pats">${pats.map(p => `<button class="pal-btn ${p.種別 !== '勤務' ? 'pal-off' : ''}" onclick="palPatternOpen('${esc(p.id)}')" title="${esc(p.開始 ? t(p.開始) + '〜' + t(p.終了) : p.種別)}"><b>${esc(p.記号)}</b><small>${esc(p.開始 ? t(p.開始) + '〜' + t(p.終了) : KIND_LABEL[p.種別] || p.種別)}</small></button>`).join('')}</div>
+    <button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="palPatternOpen('')"><i class="ti ti-plus"></i>勤務パターンを追加</button>
     ${head('ev', 'ti-calendar-event', '行事のボタン')}
     ${x.ev.map((n, i) => `<div class="cl-row"><input class="input" value="${esc(n)}" maxlength="20" placeholder="行事の名前" oninput="S.sheet.ev[${i}]=this.value"><button class="icon-btn" title="このボタンを消す（入れた行事は消えません）" onclick="S.sheet.ev.splice(${i},1);render()"><i class="ti ti-trash"></i></button></div>`).join('')}
     <button class="btn btn-ghost btn-sm" onclick="S.sheet.ev.push('');render()"><i class="ti ti-plus"></i>行事のボタンを追加</button>
@@ -975,7 +974,7 @@ function eventQuickBtns() {
   const days = eventDays(), m = eventMap();
   return eventButtons().map((n, i) => { const on = days.length && days.every(ds => eventLines(m[ds]).includes(n));
     return `<button class="pal-btn pal-ev ${on ? 'on' : ''}" onclick="toggleEvent(${i})" title="${esc(n)}を行事に入れる／外す">${esc(n)}</button>`; }).join('')
-    + `<button class="pal-btn pal-ev" onclick="addEventButton()" title="行事のボタンを追加"><i class="ti ti-plus"></i></button>`;
+    + `<button class="pal-btn pal-ev" onclick="addEventButton()" title="行事のボタンを追加"><i class="ti ti-plus"></i>行事を追加</button>`;
 }
 async function toggleEvent(i) {
   const name = eventButtons()[i], days = eventDays(); if (!name || !days.length) return;
