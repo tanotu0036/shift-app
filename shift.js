@@ -174,7 +174,7 @@ function shiftTableHTML() {
     const ccol = classColor(st.担当クラス, d.rules);
     return `<tr class="${ccol ? 'cc-row' : ''} ${clsEnd ? 'cls-end' : ''}" style="${ccol ? `--cc:${esc(ccol)}` : ''}">${G && G[si] ? G[si] : ''}<td class="sticky name-cell" title="${esc(tip)}" style="${ccol ? `background:${esc(ccol)};box-shadow:inset 5px 0 0 ${esc(ccol)}` : ''}">
       <div class="nm">${esc(st.職員名)}${cm && cm.コメント ? ' <i class="ti ti-message" style="color:var(--gd)"></i>' : ''}${pmemo ? ' <i class="ti ti-notes" style="color:var(--bl)"></i>' : ''}</div>
-      <div class="cls">${esc([st.担当クラス, !['保育士', 'その他'].includes(st.配置区分) ? st.配置区分 : ''].filter(Boolean).join('・'))}</div></td>
+      <div class="cls">${esc([st.職種名 === '園長' || st.担当クラス === '園長' ? '園長' : '', !['保育士', 'その他'].includes(st.配置区分) ? st.配置区分 : ''].filter(Boolean).join('・'))}</div></td>
       ${tds}${vals.map((v, i) => `<td class="sum ${i === 0 ? 'sum-first' : ''}">${v}</td>`).join('')}</tr>`;
   }).join('');
 
@@ -764,16 +764,23 @@ function groupConf() { const g = curRules().まとめ表示; return g && Array.i
 function groupCells(staff) {
   const g = groupConf(); if (!g.使う || !g.グループ.length) return null;
   const of = {}; g.グループ.forEach(x => (x.職員 || []).forEach(id => of[id] = x));
+  const byId = {}; staff.forEach(s => byId[s.id] = s);
   const out = []; let i = 0;
   while (i < staff.length) {
     const grp = of[staff[i].id] || null; let j = i + 1;
     while (j < staff.length && (of[staff[j].id] || null) === grp) j++;
     out[i] = grp
-      ? `<td class="sticky grp-cell" rowspan="${j - i}" style="background:${esc(grp.色)};color:${textOn(grp.色)}"><div>${esc(grp.名前)}</div></td>`
+      ? `<td class="sticky grp-cell" rowspan="${j - i}" style="background:${esc(grp.色)};color:${textOn(grp.色)}"><div>${esc(groupLabel(grp, byId))}</div></td>`
       : `<td class="sticky grp-cell grp-none" rowspan="${j - i}"></td>`;
     i = j;
   }
   return out;
+}
+// 表示する文字が空なら、入っている職員の担当クラス（職員の編集の「担当クラス」）を並べる
+function groupLabel(grp, byId) {
+  if (String(grp.名前 || '').trim()) return grp.名前;
+  const l = []; (grp.職員 || []).forEach(id => { const c = String((byId[id] || {}).担当クラス || '').trim(); if (c && !l.includes(c)) l.push(c); });
+  return l.join('\n');
 }
 function openGroupSheet() { S.sheet = { type: 'groups', g: JSON.parse(JSON.stringify(groupConf())) }; if (!S.sheet.g.グループ.length) S.sheet.g.使う = true; render(); }
 function groupFromClasses() {
@@ -784,21 +791,22 @@ function groupFromClasses() {
     const c = String(st.担当クラス || '').trim(); if (c && !cur.cls.includes(c)) cur.cls.push(c);
     if (boundaryAfter(staff, i, SH.data.rules)) cur = null;
   });
-  out.forEach(x => { x.名前 = x.cls.join('\n'); delete x.cls; });
-  return out.filter(x => x.名前);   // クラスのない人（園長など）は空白のまま
+  const keep = out.filter(x => x.cls.length);
+  keep.forEach(x => { x.名前 = ''; delete x.cls; });   // 文字は空＝担当クラス名を自動で出す
+  return keep;   // クラスのない人（園長など）は空白のまま
 }
 function groupSheetHTML() {
   const g = S.sheet.g, staff = SH.data.staff;
   const owner = {}; g.グループ.forEach((x, gi) => (x.職員 || []).forEach(id => owner[id] = gi));
   const card = (x, gi) => `<div class="grp-edit">
       <div class="cl-row"><input type="color" class="cl-color" value="${esc(x.色)}" oninput="S.sheet.g.グループ[${gi}].色=this.value;this.closest('.grp-edit').querySelector('.grp-prev').style.background=this.value">
-        <textarea class="input grp-name" rows="2" placeholder="表示する文字（改行もできます）" oninput="S.sheet.g.グループ[${gi}].名前=this.value;this.closest('.grp-edit').querySelector('.grp-prev div').textContent=this.value">${esc(x.名前)}</textarea>
-        <span class="grp-prev" style="background:${esc(x.色)};color:${textOn(x.色)}"><div>${esc(x.名前)}</div></span>
+        <textarea class="input grp-name" rows="2" placeholder="空のときは担当クラス名が出ます（自由に書きかえ・改行もできます）" oninput="S.sheet.g.グループ[${gi}].名前=this.value" onchange="render()">${esc(x.名前)}</textarea>
+        <span class="grp-prev" style="background:${esc(x.色)};color:${textOn(x.色)}"><div>${esc(groupLabel(x, Object.fromEntries(staff.map(s => [s.id, s]))))}</div></span>
         <button class="icon-btn" title="このまとまりを消す" onclick="S.sheet.g.グループ.splice(${gi},1);render()"><i class="ti ti-trash"></i></button></div>
       <div class="grp-members">${staff.map(st => { const o = owner[st.id]; return `<button class="chip grp-chip ${o === gi ? 'on' : o != null ? 'other' : ''}" onclick="groupToggle(${gi},'${st.id}')" title="${o != null && o !== gi ? 'ほかのまとまりに入っています（押すとこちらへ移します）' : ''}">${esc(st.職員名)}</button>`; }).join('')}</div>
     </div>`;
   return `<div class="sheet-h"><h3>まとめ表示</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
-    <div class="note" style="margin-bottom:10px">シフト表の左に、クラスなどでまとめた列を出します。まとまりごとに、表示する文字・色・入る職員を自由に決められます。表の並び順で続いている人は1つのマスにまとまります（並び順は職員タブの「並べ替え」）。どこにも入れない人の左は空白になります。</div>
+    <div class="note" style="margin-bottom:10px">シフト表の左に、クラスなどでまとめた列を出します。まとまりごとに、表示する文字・色・入る職員を自由に決められます。表示する文字を空にしておくと、入っている職員の「担当クラス」（職員の編集）が出ます。表の並び順で続いている人は1つのマスにまとまります（並び順は職員タブの「並べ替え」）。どこにも入れない人の左は空白になります。</div>
     <label class="rp-check" style="margin-bottom:10px"><input type="checkbox" ${g.使う ? 'checked' : ''} onchange="S.sheet.g.使う=this.checked">シフト表にまとめの列を出す</label>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
       <button class="btn btn-ghost btn-sm" onclick="if(!S.sheet.g.グループ.length||confirm('今のまとまりを消して、クラス（職員タブの境界線）から作り直しますか？')){S.sheet.g.グループ=groupFromClasses();render()}"><i class="ti ti-wand"></i>クラスから作る</button>
