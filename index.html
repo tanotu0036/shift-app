@@ -6,7 +6,7 @@
 <title>保育園 シフト</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
-<script src="themes.js?v=98"></script>
+<script src="themes.js?v=99"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
@@ -110,6 +110,17 @@ button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit
 .pe-adj .chip{padding:5px 12px}
 .pe-save{position:sticky;bottom:0}
 .pal-edit{padding:3px 10px;font-size:12px}
+#printArea{display:none}
+@media print{
+@page{size:A4 landscape;margin:7mm}
+body.print-shift>*:not(#printArea){display:none!important}
+body.print-shift{background:#fff!important;margin:0;padding:0}
+body.print-shift #printArea{display:block}
+#printArea *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#printArea .sticky,#printArea .legend-in,#printArea thead th{position:static!important}
+#printArea .fold-hint{display:none}
+#printArea .sh-tbl{border-collapse:separate;border-spacing:0}
+}
 .ratio-badge{font-size:12px;font-weight:700;padding:4px 10px;border-radius:14px;white-space:nowrap;cursor:help}
 .ratio-badge small{font-weight:500;margin-left:2px}
 .ratio-badge.ok{background:#E3F1E3;color:#2F6B2F}
@@ -522,11 +533,11 @@ html.themed .tbl td.c-paid{color:var(--paid,#3E9B5F)}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=98"></script>
-<script src="mock.js?v=98"></script>
-<script src="api.js?v=98"></script>
-<script src="app.js?v=98"></script>
-<script src="shift.js?v=98"></script>
-<script src="rulespage.js?v=98"></script>
+<script src="rules.js?v=99"></script>
+<script src="mock.js?v=99"></script>
+<script src="api.js?v=99"></script>
+<script src="app.js?v=99"></script>
+<script src="shift.js?v=99"></script>
+<script src="rulespage.js?v=99"></script>
 </body>
 </html>

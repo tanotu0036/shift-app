@@ -104,6 +104,7 @@ function shiftHTML() {
     <button class="btn btn-ghost btn-sm" onclick="openRulesSheet()"><i class="ti ti-adjustments"></i>ルール</button>
     <button class="btn btn-ghost btn-sm" onclick="copyShiftForExcel()"><i class="ti ti-clipboard-copy"></i>Excel用コピー</button>
     <button class="btn btn-ghost btn-sm" onclick="downloadShiftCSV()"><i class="ti ti-download"></i>CSV</button>
+    <button class="btn btn-ghost btn-sm" onclick="printShift()" title="シフト表とシフト時間表を、A4横1枚に収めて印刷"><i class="ti ti-printer"></i>印刷</button>
   </div>`;
 
   const issues = SH.showIssues ? `<div class="card issue-list">${ev.issues.length ? ev.issues.map((it, i) =>
@@ -755,6 +756,39 @@ function legendRowHTML(n) {
       ${rest.map(p => `<div class="lg-item lg-rest"><b>${esc(p.記号)}</b><span>${esc(KIND_LABEL[p.種別] || p.種別)}</span></div>`).join('')}
       ${colorLabels().map(x => `<div class="lg-item lg-color"><b style="background:${esc(x.色)}"></b><span>${esc(x.名前)}</span></div>`).join('')}</div>
   </details></td></tr>`;
+}
+
+// ---------- 印刷（A4横1枚。右の集計と下の人数確認は入れない） ----------
+function printShift() {
+  if (SH.sel || SH.evDay) { SH.sel = null; SH.selEnd = null; SH.evDay = null; render(); }
+  const wrap = document.querySelector('.sh-wrap'), tbl = wrap && wrap.querySelector('.sh-tbl'); if (!tbl) return;
+  const det = tbl.querySelector('.legend-in'), wasOpen = det ? det.open : false;
+  const memo = localStorage.getItem('shift_legend_closed');
+  if (det) det.open = true;
+  // 大きさをはかる（集計の列は入れない）
+  const head = tbl.querySelector('thead tr');
+  let w = 0; [...head.children].forEach(th => { if (!th.classList.contains('sum-h')) w += th.getBoundingClientRect().width; });
+  const lg = tbl.querySelector('tr.legend-row'), top = tbl.getBoundingClientRect().top;
+  const h = lg ? lg.getBoundingClientRect().bottom - top : tbl.getBoundingClientRect().height;
+  if (det) w = Math.max(w, det.getBoundingClientRect().width);
+  // 印刷用に写しを作る
+  const area = document.createElement('div'); area.id = 'printArea';
+  const c = tbl.cloneNode(true);
+  c.querySelectorAll('.sum, .sum-h, td.sum-first, tr.foot, .ghost, .req-dot').forEach(e => e.remove());
+  const sp = c.querySelectorAll('tr.sp-row'); if (sp.length > 1) sp[sp.length - 1].remove();
+  c.querySelectorAll('.sel, .insel, .ev-sel').forEach(e => e.classList.remove('sel', 'insel', 'ev-sel'));
+  c.querySelectorAll('details').forEach(d => d.open = true);
+  area.appendChild(c);
+  if (det) det.open = wasOpen;
+  if (memo == null) localStorage.removeItem('shift_legend_closed'); else localStorage.setItem('shift_legend_closed', memo);
+  // A4横（余白7mm）= 約1069×741px に収まるように縮める
+  const z = Math.min(1, 1060 / w, 730 / h);
+  c.style.zoom = z.toFixed(3);
+  document.body.appendChild(area);
+  document.body.classList.add('print-shift');
+  const done = () => { document.body.classList.remove('print-shift'); area.remove(); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(() => { window.print(); setTimeout(done, 500); }, 50);
 }
 
 // ---------- まとめ表示（表の左に、クラスなどでまとめた列） ----------
