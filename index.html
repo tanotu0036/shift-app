@@ -6,7 +6,7 @@
 <title>保育園 シフト</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
-<script src="themes.js?v=91"></script>
+<script src="themes.js?v=92"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
@@ -321,6 +321,11 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .pal-type{display:flex;gap:4px;align-items:center;margin-left:auto}
 .pal-type .input{width:190px;padding:7px 8px;font-size:14px}
 .palette{max-height:45vh;overflow-y:auto}
+/* 黒板風の欄（マスを選んだときの各行） */
+.palette .pal-row{background:#2F4A3C;background-image:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1.5px),linear-gradient(160deg,#355343,#2A4235);background-size:5px 5px,100% 100%;border:4px solid #A0764B;border-radius:6px;box-shadow:inset 0 0 12px rgba(0,0,0,.35);padding:6px 8px;align-items:center}
+.palette .pal-row .pal-lbl{color:#F4F1E6;font-weight:700;font-size:12px;padding-top:0;width:34px;text-shadow:0 0 1px rgba(255,255,255,.4)}
+.palette .pal-row .pal-sep{background:rgba(255,255,255,.35)}
+.palette .pal-row .pal-btn{box-shadow:0 1px 2px rgba(0,0,0,.35)}
 .sh-help{padding:0 12px 6px;line-height:1.6}
 @media (max-width:699px){.pc-only{display:none}}
 .sh-tbl td.cell{user-select:none;-webkit-user-select:none}
@@ -513,11 +518,11 @@ html.themed .tbl td.c-paid{color:var(--paid,#3E9B5F)}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=91"></script>
-<script src="mock.js?v=91"></script>
-<script src="api.js?v=91"></script>
-<script src="app.js?v=91"></script>
-<script src="shift.js?v=91"></script>
-<script src="rulespage.js?v=91"></script>
+<script src="rules.js?v=92"></script>
+<script src="mock.js?v=92"></script>
+<script src="api.js?v=92"></script>
+<script src="app.js?v=92"></script>
+<script src="shift.js?v=92"></script>
+<script src="rulespage.js?v=92"></script>
 </body>
 </html>
