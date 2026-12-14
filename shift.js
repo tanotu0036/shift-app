@@ -174,7 +174,7 @@ function shiftTableHTML() {
     const ccol = classColor(st.担当クラス, d.rules);
     return `<tr class="${ccol ? 'cc-row' : ''} ${clsEnd ? 'cls-end' : ''}" style="${ccol ? `--cc:${esc(ccol)}` : ''}">${G && G[si] ? G[si] : ''}<td class="sticky name-cell" title="${esc(tip)}" style="${ccol ? `background:${esc(ccol)};box-shadow:inset 5px 0 0 ${esc(ccol)}` : ''}">
       <div class="nm">${esc(st.職員名)}${cm && cm.コメント ? ' <i class="ti ti-message" style="color:var(--gd)"></i>' : ''}${pmemo ? ' <i class="ti ti-notes" style="color:var(--bl)"></i>' : ''}</div>
-      <div class="cls">${esc([st.担当クラス, st.配置区分 !== '保育士' ? st.配置区分 : ''].filter(Boolean).join('・'))}</div></td>
+      <div class="cls">${esc([st.担当クラス, !['保育士', 'その他'].includes(st.配置区分) ? st.配置区分 : ''].filter(Boolean).join('・'))}</div></td>
       ${tds}${vals.map((v, i) => `<td class="sum ${i === 0 ? 'sum-first' : ''}">${v}</td>`).join('')}</tr>`;
   }).join('');
 
