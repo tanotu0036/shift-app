@@ -331,11 +331,13 @@ function halfCell(front) {
   }, false);
   if (!changed) toast('先に番（1〜9など）を入れてから押してください');
 }
-function adjCell(delta) {
+// 押した値に置きかえる。選んだマスが全部その値なら外す（色のボタンと同じ動き）
+function adjAllIs(v) { const l = selRange().map(x => (SH.cells[x.sid] || {})[x.ds]).filter(c => c && c.記号); return l.length > 0 && l.every(c => Number(c.調整) === v); }
+function adjCell(v) {
+  const off = adjAllIs(v);
   applySel(c => {
     if (!c || !c.記号) return c;
-    const a = Math.round(((Number(c.調整) || 0) + delta) * 10) / 10;
-    return { 記号: c.記号, 調整: a ? String(a) : '' };
+    return { 記号: c.記号, 調整: off ? '' : String(v) };
   }, false);
 }
 function customCell() {
@@ -396,7 +398,7 @@ function paletteHTML() {
       <button class="pal-btn pal-half" onclick="halfCell(false)" title="前半は半休で後半だけ勤務">半${esc(ex)}</button></div></div>
     <div class="pal-row"><span class="pal-lbl">色</span><div class="pal-btns">${colorPaletteBtns()}</div></div>
     <div class="pal-row"><span class="pal-lbl">調整</span><div class="pal-btns">
-      ${adjButtons().map(v => `<button class="pal-btn pal-adj" onclick="adjCell(${v})" title="${v > 0 ? v + '時間のばす' : -v + '時間へらす'}">${v > 0 ? '+' + v : '−' + (-v)}</button>`).join('')}
+      ${adjButtons().map(v => `<button class="pal-btn pal-adj ${adjAllIs(v) ? 'on' : ''}" onclick="adjCell(${v})" title="${v > 0 ? v + '時間のばす' : -v + '時間へらす'}（もう一度押すと外す）">${v > 0 ? '+' + v : '−' + (-v)}</button>`).join('')}
       <button class="pal-btn pal-adj" onclick="customCell()">時刻</button>
       <button class="pal-btn pal-clear" onclick="clearCell()" title="消す（Delete）"><i class="ti ti-eraser"></i></button>
       <span class="pal-type"><input class="input" id="palType" placeholder="直接入力（例：10・1半・半5）" onkeydown="if(event.key==='Enter'){event.preventDefault();typeSym('palType')}" autocomplete="off"><button class="pal-btn" onclick="typeSym('palType')">入れる</button></span>
