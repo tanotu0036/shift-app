@@ -973,8 +973,7 @@ function eventDays() { return SH.evDay ? [SH.evDay] : [...new Set(selRange().map
 function eventQuickBtns() {
   const days = eventDays(), m = eventMap();
   return eventButtons().map((n, i) => { const on = days.length && days.every(ds => eventLines(m[ds]).includes(n));
-    return `<button class="pal-btn pal-ev ${on ? 'on' : ''}" onclick="toggleEvent(${i})" title="${esc(n)}を行事に入れる／外す">${esc(n)}</button>`; }).join('')
-    + `<button class="pal-btn pal-ev" onclick="addEventButton()" title="行事のボタンを追加"><i class="ti ti-plus"></i>行事を追加</button>`;
+    return `<button class="pal-btn pal-ev ${on ? 'on' : ''}" onclick="toggleEvent(${i})" title="${esc(n)}を行事に入れる／外す">${esc(n)}</button>`; }).join('');
 }
 async function toggleEvent(i) {
   const name = eventButtons()[i], days = eventDays(); if (!name || !days.length) return;
