@@ -144,7 +144,7 @@ function shiftTableHTML() {
   const inSel = {}; if (isMulti()) selRange().forEach(x => inSel[x.sid + '|' + x.ds] = true);
   // クラスの境界線（職員タブの「並べ替え」で、引く・引かないを決められる）
   const rows = d.staff.map((st, si) => {
-    const clsEnd = boundaryAfter(d.staff, si, d.rules);
+    const clsEnd = boundaryAfter(d.staff, si, d.rules) || si === d.staff.length - 1;   // いちばん下の人の下にも線
     const sum = ev.staffSum[st.id];
     const cm = (d.comments || []).find(c => c.職員id === st.id);
     let tds = '';
