@@ -718,6 +718,9 @@ const ShiftRules = (() => {
       });
       // 長い連勤を分ける日を優先
       s += runAround(st.id, day) * 0.4;
+      // 番の希望・時間の希望がある日（働きたい日）は、なるべく休みにしない
+      const wr = (rq[st.id] || {})[day.ds];
+      if (wr && (wr.種別 === '番希望' || wr.種別 === '時間希望')) s -= 100;
       return s;
     };
     const runAround = (sid, day) => {
@@ -816,6 +819,8 @@ const ShiftRules = (() => {
       if (lateNG && !st.数えない) {
         if (p.記号 === earlySym && day.d >= 2) { const s = symAt(st.id, day.d - 2); if (s && isLateSym(s, days[day.d - 2])) return false; }
         if (isLateSym(p.記号, day) && symAt(st.id, day.d) === earlySym) return false;
+        // 次の日に早番の希望（番希望）がある人は、まだ次の日が決まっていなくても遅番にしない
+        if (isLateSym(p.記号, day) && day.d < days.length) { const nr = (rq[st.id] || {})[days[day.d].ds]; if (nr && nr.種別 === '番希望' && String(nr.値) === String(earlySym)) return false; }
       }
       const req = (rq[st.id] || {})[day.ds];
       return fitsTimeReq(cellInfo({ 記号: p.記号 }, patMap), req);
