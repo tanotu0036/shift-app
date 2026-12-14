@@ -1383,9 +1383,10 @@ function sheetHTML() {
     case 'staffcsv': inner = staffCSVHTML(); break;
     case 'reqmsg': inner = reqMsgSheetHTML(); break;
     case 'colorlabels': inner = colorLabelSheetHTML(); break;
+    case 'paledit': inner = palEditHTML(); break;
     case 'groups': inner = groupSheetHTML(); break;
   }
-  const wide = ['daydetail', 'cond', 'staff', 'gen', 'staffcsv', 'groups'].includes(S.sheet.type) ? ' sheet-wide' : '';
+  const wide = ['daydetail', 'cond', 'staff', 'gen', 'staffcsv', 'groups', 'paledit'].includes(S.sheet.type) ? ' sheet-wide' : '';
   return `<div class="overlay" onclick="if(event.target===this)closeSheet()"><div class="sheet${wide}">${inner}</div></div>`;
 }
 function closeSheet() { S.sheet = null; render(); }

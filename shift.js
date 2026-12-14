@@ -384,6 +384,7 @@ function paletteHTML() {
     <div class="pal-head">${title} ${reqTxt}
       ${flags.map(f => `<span class="pal-flag ${f.level}">${esc(f.msg)}</span>`).join('')}
       <span class="sh-spacer"></span>
+      <button class="btn btn-ghost btn-sm pal-edit" onclick="openPalEdit()" title="番・行事・色・調整のボタンをまとめて編集"><i class="ti ti-pencil"></i>編集</button>
       <button class="sheet-x" onclick="undoShift()" title="元に戻す（Ctrl+Z）"><i class="ti ti-arrow-back-up"></i></button>
       <button class="sheet-x" onclick="moveSel(0,-1)" title="前の日"><i class="ti ti-chevron-left"></i></button>
       <button class="sheet-x" onclick="moveSel(0,1)" title="次の日"><i class="ti ti-chevron-right"></i></button>
@@ -395,7 +396,7 @@ function paletteHTML() {
       <button class="pal-btn pal-half" onclick="halfCell(false)" title="前半は半休で後半だけ勤務">半${esc(ex)}</button></div></div>
     <div class="pal-row"><span class="pal-lbl">色</span><div class="pal-btns">${colorPaletteBtns()}</div></div>
     <div class="pal-row"><span class="pal-lbl">調整</span><div class="pal-btns">
-      ${[-2, -1.5, -1, -0.5, 0.5, 1, 1.5, 2].map(v => `<button class="pal-btn pal-adj" onclick="adjCell(${v})" title="${v > 0 ? v + '時間のばす' : -v + '時間へらす'}">${v > 0 ? '+' + v : '−' + (-v)}</button>`).join('')}
+      ${adjButtons().map(v => `<button class="pal-btn pal-adj" onclick="adjCell(${v})" title="${v > 0 ? v + '時間のばす' : -v + '時間へらす'}">${v > 0 ? '+' + v : '−' + (-v)}</button>`).join('')}
       <button class="pal-btn pal-adj" onclick="customCell()">時刻</button>
       <button class="pal-btn pal-clear" onclick="clearCell()" title="消す（Delete）"><i class="ti ti-eraser"></i></button>
       <span class="pal-type"><input class="input" id="palType" placeholder="直接入力（例：10・1半・半5）" onkeydown="if(event.key==='Enter'){event.preventDefault();typeSym('palType')}" autocomplete="off"><button class="pal-btn" onclick="typeSym('palType')">入れる</button></span>
@@ -859,7 +860,53 @@ async function setCellColor(id) {
   const lab = colorLabels().find(x => x.id === id);
   await saveRulesPatch({ マス色: all }, !id || off ? '色を消しました' : `「${lab ? lab.名前 : ''}」の色にしました`);
 }
-function openColorLabels() { S.sheet = { type: 'colorlabels', list: JSON.parse(JSON.stringify(colorLabels())) }; render(); }
+function openColorLabels() { openPalEdit('color'); }
+// ---------- ボタンの編集（番・行事・色・調整をまとめて） ----------
+const ADJ_DEFAULT = [-2, -1.5, -1, -0.5, 0.5, 1, 1.5, 2];
+const ADJ_ALL = [-4, -3.5, -3, -2.5, -2, -1.5, -1, -0.5, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4];
+function adjButtons() { const l = curRules().調整ボタン; return Array.isArray(l) && l.length ? l.slice().sort((a, b) => a - b) : ADJ_DEFAULT; }
+function adjLabel(v) { return v > 0 ? '+' + v : '−' + (-v); }
+function openPalEdit(focus) {
+  S.sheet = { type: 'paledit', focus: focus || '', ev: eventButtons().slice(), col: JSON.parse(JSON.stringify(colorLabels())), adj: adjButtons().slice() };
+  render();
+  if (focus) setTimeout(() => { const el = document.getElementById('pe-' + focus); if (el) el.scrollIntoView({ block: 'start' }); }, 0);
+}
+function palPatternOpen(id) {
+  if (SH.dirty) { toast('番を変える前に、シフトを保存してください'); return; }
+  openPatternSheet(id);
+}
+function palEditHTML() {
+  const x = S.sheet, pats = (SH.data && SH.data.patterns) || S.boot.patterns || [];
+  const t = v => String(v || '').replace(/^0(\d):/, '$1:');
+  const head = (id, icon, title) => `<div class="section-title pe-title" id="pe-${id}"><i class="ti ${icon}"></i>${title}</div>`;
+  return `<div class="sheet-h"><h3>ボタンの編集</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
+    <div class="note">シフト表でマスを選んだときに出るボタンを、ここでまとめて変えられます。</div>
+    ${head('pat', 'ti-clock', '勤務・休みの番')}
+    <div class="note">押すと、時間などを変えられます（設定タブの「勤務パターン」と同じです）。</div>
+    <div class="pe-pats">${pats.map(p => `<button class="pal-btn ${p.種別 !== '勤務' ? 'pal-off' : ''}" onclick="palPatternOpen('${esc(p.id)}')" title="${esc(p.開始 ? t(p.開始) + '〜' + t(p.終了) : p.種別)}"><b>${esc(p.記号)}</b><small>${esc(p.開始 ? t(p.開始) + '〜' + t(p.終了) : KIND_LABEL[p.種別] || p.種別)}</small></button>`).join('')}
+      <button class="pal-btn" onclick="palPatternOpen('')" title="番を追加"><i class="ti ti-plus"></i></button></div>
+    ${head('ev', 'ti-calendar-event', '行事のボタン')}
+    ${x.ev.map((n, i) => `<div class="cl-row"><input class="input" value="${esc(n)}" maxlength="20" placeholder="行事の名前" oninput="S.sheet.ev[${i}]=this.value"><button class="icon-btn" title="このボタンを消す（入れた行事は消えません）" onclick="S.sheet.ev.splice(${i},1);render()"><i class="ti ti-trash"></i></button></div>`).join('')}
+    <button class="btn btn-ghost btn-sm" onclick="S.sheet.ev.push('');render()"><i class="ti ti-plus"></i>行事のボタンを追加</button>
+    ${head('color', 'ti-palette', '色の項目')}
+    ${x.col.map((c, i) => `<div class="cl-row"><input type="color" class="cl-color" value="${esc(c.色)}" oninput="S.sheet.col[${i}].色=this.value"><input class="input" value="${esc(c.名前)}" maxlength="20" placeholder="項目の名前" oninput="S.sheet.col[${i}].名前=this.value"><button class="icon-btn" title="この項目を消す（この色を付けたマスの色も消えます）" onclick="S.sheet.col.splice(${i},1);render()"><i class="ti ti-trash"></i></button></div>`).join('')}
+    <button class="btn btn-ghost btn-sm" onclick="S.sheet.col.push({id:'c'+Date.now().toString(36),名前:'',色:'#F5C26B'});render()"><i class="ti ti-plus"></i>色の項目を追加</button>
+    ${head('adj', 'ti-adjustments-horizontal', '調整のボタン')}
+    <div class="note">出したいボタンを選んでください（時間をのばす・へらす）。</div>
+    <div class="pe-adj">${ADJ_ALL.map(v => `<button class="chip ${x.adj.includes(v) ? 'on' : ''}" onclick="palAdjToggle(${v})">${adjLabel(v)}</button>`).join('')}</div>
+    <div style="height:12px"></div>
+    <button class="btn btn-green btn-block pe-save" onclick="savePalEdit()"><i class="ti ti-check"></i>保存</button>`;
+}
+function palAdjToggle(v) { const l = S.sheet.adj, i = l.indexOf(v); if (i >= 0) l.splice(i, 1); else l.push(v); render(); }
+async function savePalEdit() {
+  const x = S.sheet;
+  const ev = [...new Set(x.ev.map(n => String(n || '').trim()).filter(Boolean))];
+  const col = x.col.map(c => ({ id: c.id, 名前: String(c.名前 || '').trim(), 色: c.色 })).filter(c => c.名前);
+  const adj = x.adj.slice().sort((a, b) => a - b);
+  if (!adj.length) { toast('調整のボタンを1つ以上選んでください'); return; }
+  S.sheet = null;
+  await saveRulesPatch({ 行事ボタン: ev, 色ラベル: col, 調整ボタン: adj }, 'ボタンを保存しました');
+}
 function colorLabelSheetHTML() {
   const l = S.sheet.list;
   return `<div class="sheet-h"><h3>マスの色の項目</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
