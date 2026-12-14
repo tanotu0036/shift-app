@@ -781,12 +781,13 @@ function printShift() {
   area.appendChild(c);
   if (det) det.open = wasOpen;
   if (memo == null) localStorage.removeItem('shift_legend_closed'); else localStorage.setItem('shift_legend_closed', memo);
-  // A4横（余白7mm）= 約1069×741px。いっぱいに広がるように拡大・縮小し、
-  // 横は表の幅を紙の幅に合わせ、縦は余った分を職員の行に分けて高くする
-  const PW = 1062, PH = 730;
+  // A4横・余白 上30mm／左右下3mm → 印刷できる範囲は 291×177mm ＝ 約1099×668px。
+  // 列の幅の比率は画面のまま、表全体を同じ割合で拡大・縮小して収める（左右中央）。
+  // 縦に余ったときだけ、余った分を職員の行に分けて高くする
+  const PW = 1092, PH = 660;
   const z = Math.min(PW / w, PH / h);
   c.style.zoom = z.toFixed(4);
-  c.style.width = Math.floor(PW / z) + 'px';
+  c.style.width = Math.floor(w) + 'px';
   const rowsO = [...tbl.querySelectorAll('tbody tr')].filter(r => r.querySelector('.name-cell'));
   const rowsC = [...c.querySelectorAll('tbody tr')].filter(r => r.querySelector('.name-cell'));
   const extra = PH / z - h;

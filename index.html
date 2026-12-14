@@ -6,7 +6,7 @@
 <title>保育園 シフト</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
-<script src="themes.js?v=100"></script>
+<script src="themes.js?v=101"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
@@ -112,14 +112,20 @@ button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit
 .pal-edit{padding:3px 10px;font-size:12px}
 #printArea{display:none}
 @media print{
-@page{size:A4 landscape;margin:7mm}
+@page{size:A4 landscape;margin:30mm 3mm 3mm 3mm}
 body.print-shift>*:not(#printArea){display:none!important}
 body.print-shift{background:#fff!important;margin:0;padding:0}
 body.print-shift #printArea{display:block}
 #printArea *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 #printArea .sticky,#printArea .legend-in,#printArea thead th{position:static!important}
 #printArea .fold-hint{display:none}
-#printArea .sh-tbl{border-collapse:separate;border-spacing:0}
+#printArea{text-align:center}
+#printArea .sh-tbl{border-collapse:separate;border-spacing:0;margin:0 auto;text-align:left;border-top:1.5px solid #333;border-left:1.5px solid #333}
+#printArea .sh-tbl th,#printArea .sh-tbl td{border-right:1px solid #6E675F!important;border-bottom:1px solid #6E675F!important}
+#printArea .sh-tbl tr.cls-end td,#printArea .sh-tbl td.grp-cell{border-bottom:2px solid #222!important}
+#printArea .sh-tbl thead th{border-bottom:1.5px solid #333!important}
+#printArea .sh-tbl tr.sp-row td,#printArea .sh-tbl tr.legend-row>td{border:none!important}
+#printArea .legend-grid,#printArea .legend-grid b,#printArea .legend-grid span{border-color:#6E675F!important}
 }
 .ratio-badge{font-size:12px;font-weight:700;padding:4px 10px;border-radius:14px;white-space:nowrap;cursor:help}
 .ratio-badge small{font-weight:500;margin-left:2px}
@@ -533,11 +539,11 @@ html.themed .tbl td.c-paid{color:var(--paid,#3E9B5F)}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=100"></script>
-<script src="mock.js?v=100"></script>
-<script src="api.js?v=100"></script>
-<script src="app.js?v=100"></script>
-<script src="shift.js?v=100"></script>
-<script src="rulespage.js?v=100"></script>
+<script src="rules.js?v=101"></script>
+<script src="mock.js?v=101"></script>
+<script src="api.js?v=101"></script>
+<script src="app.js?v=101"></script>
+<script src="shift.js?v=101"></script>
+<script src="rulespage.js?v=101"></script>
 </body>
 </html>
