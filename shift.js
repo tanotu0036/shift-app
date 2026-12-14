@@ -781,9 +781,16 @@ function printShift() {
   area.appendChild(c);
   if (det) det.open = wasOpen;
   if (memo == null) localStorage.removeItem('shift_legend_closed'); else localStorage.setItem('shift_legend_closed', memo);
-  // A4横（余白7mm）= 約1069×741px に収まるように縮める
-  const z = Math.min(1, 1060 / w, 730 / h);
-  c.style.zoom = z.toFixed(3);
+  // A4横（余白7mm）= 約1069×741px。いっぱいに広がるように拡大・縮小し、
+  // 横は表の幅を紙の幅に合わせ、縦は余った分を職員の行に分けて高くする
+  const PW = 1062, PH = 730;
+  const z = Math.min(PW / w, PH / h);
+  c.style.zoom = z.toFixed(4);
+  c.style.width = Math.floor(PW / z) + 'px';
+  const rowsO = [...tbl.querySelectorAll('tbody tr')].filter(r => r.querySelector('.name-cell'));
+  const rowsC = [...c.querySelectorAll('tbody tr')].filter(r => r.querySelector('.name-cell'));
+  const extra = PH / z - h;
+  if (extra > 0 && rowsC.length) rowsC.forEach((r, i) => { const hh = rowsO[i] ? rowsO[i].getBoundingClientRect().height : 28; r.style.height = (hh + extra / rowsC.length).toFixed(1) + 'px'; });
   document.body.appendChild(area);
   document.body.classList.add('print-shift');
   const done = () => { document.body.classList.remove('print-shift'); area.remove(); window.removeEventListener('afterprint', done); };
