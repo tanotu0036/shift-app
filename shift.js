@@ -53,7 +53,7 @@ function shiftCtx() {
   const d = SH.data;
   const hol = {}; (d.holidays || []).forEach(h => hol[h.日付] = h.名称);
   return {
-    ym: SH.month, staff: d.staff, patterns: d.patterns, shifts: SH.cells, requests: SH.req,
+    ym: SH.month, staff: d.staff, patterns: d.patterns, shifts: SH.cells, requests: withCommentReqs(SH.req),
     conds: d.conds || {}, rules: d.rules, holidays: hol, month: d.month,
   };
 }
@@ -85,6 +85,42 @@ function commentDays(text) {
         });
       });
     }
+  });
+  return out;
+}
+// 「希望・連絡」の文を、日ごとの希望に読みかえる（自動作成と判定に使う。希望提出で入れた希望があれば、そちらを優先）
+// 読めるもの：休み・有給（有休）・夏季・早番・遅番・○番・○時まで（早退）・○時から。NG・不可・以外などの打ち消しは読まない
+function commentWish(sen, ds) {
+  const t = String(sen || '').replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)).replace(/\d{1,2}\s*月\s*/g, '');
+  if (/NG|ＮＧ|不可|できない|出来ない|無理|避け|以外|ダメ|だめ|いや|嫌|なし|無し/.test(t)) return null;
+  const r = (SH.data && SH.data.rules) || {}, wd = new Date(ds).getDay();
+  const early = String(((r.早番 || {}).番) || '1'), late = String(wd === 6 ? ((r.遅番 || {}).土曜 || '7') : ((r.遅番 || {}).平日 || '8'));
+  const has = sym => (SH.data.patterns || []).some(p => p.記号 === sym);
+  if (/有給|有休|年休/.test(t)) return { 種別: '有給希望', 値: '' };
+  if (/夏季|夏休/.test(t)) return { 種別: '夏季休暇希望', 値: '' };
+  if (/午前|午後|半休|半日/.test(t)) return null;
+  let m = /(\d{1,2})(?::(\d{2})|時(半)?)\s*(まで|に?帰|に?退勤|早退|上が)/.exec(t);
+  if (m) return { 種別: '時間希望', 値: `${Number(m[1])}:${m[2] || (m[3] ? '30' : '00')}まで` };
+  m = /(\d{1,2})(?::(\d{2})|時(半)?)\s*(から|以降|に?出勤)/.exec(t);
+  if (m) return { 種別: '時間希望', 値: `${Number(m[1])}:${m[2] || (m[3] ? '30' : '00')}から` };
+  if (/早番/.test(t) && has(early)) return { 種別: '番希望', 値: early };
+  if (/遅番/.test(t) && has(late)) return { 種別: '番希望', 値: late };
+  m = /(?:^|[^\d])(\d{1,2}(?:\(\d+h\))?)\s*番/.exec(t.replace(/\d{1,2}\s*日/g, ''));
+  if (m && has(m[1])) return { 種別: '番希望', 値: m[1] };
+  if (/休み|休ませ|お休|休暇|休日|(?<!有)休(?!憩)/.test(t)) return { 種別: '休み希望', 値: '' };
+  return null;
+}
+function withCommentReqs(req) {
+  const d = SH.data; if (!d || !(d.comments || []).length) return req;
+  const out = {}; Object.keys(req || {}).forEach(k => out[k] = Object.assign({}, req[k]));
+  d.comments.forEach(c => {
+    const days = commentDays(c.コメント);
+    Object.keys(days).forEach(n => {
+      const ds = `${SH.month}-${String(n).padStart(2, '0')}`;
+      if ((out[c.職員id] || {})[ds]) return;   // 希望提出の希望が先
+      let w = null; days[n].some(sen => (w = commentWish(sen, ds)));
+      if (w) { out[c.職員id] = out[c.職員id] || {}; out[c.職員id][ds] = Object.assign({ 連絡から: true }, w); }
+    });
   });
   return out;
 }
@@ -419,7 +455,7 @@ function paletteHTML() {
       <button class="sheet-x" onclick="moveSel(0,-1)" title="前の日"><i class="ti ti-chevron-left"></i></button>
       <button class="sheet-x" onclick="moveSel(0,1)" title="次の日"><i class="ti ti-chevron-right"></i></button>
       <button class="sheet-x" onclick="SH.sel=null;SH.selEnd=null;render()"><i class="ti ti-x"></i></button></div>
-    ${!isMulti() ? (() => { const cm = (d.comments || []).find(c => c.職員id === sel.sid); const l = cm ? (commentDays(cm.コメント)[Number(sel.ds.slice(8))] || []) : []; return l.length ? `<div class="pal-memo pal-cmt"><i class="ti ti-message"></i>希望・連絡：${esc(l.join(' '))}</div>` : ''; })() : ''}
+    ${!isMulti() ? (() => { const cm = (d.comments || []).find(c => c.職員id === sel.sid); const l = cm ? (commentDays(cm.コメント)[Number(sel.ds.slice(8))] || []) : []; const w = l.length ? (shiftCtx().requests[sel.sid] || {})[sel.ds] : null; const wt = w && w.連絡から ? `（自動作成では「${w.種別 === '番希望' ? w.値 + '番希望' : w.種別 === '時間希望' ? w.値 : w.種別}」として扱います）` : w ? '（希望提出で入れた希望のほうを使います）' : l.length ? '（自動作成では読み取れない内容です）' : ''; return l.length ? `<div class="pal-memo pal-cmt"><i class="ti ti-message"></i>希望・連絡：${esc(l.join(' '))} <span class="muted">${esc(wt)}</span></div>` : ''; })() : ''}
     ${!isMulti() && ((d.conds || {})[sel.sid] || {}).メモ ? `<div class="pal-memo"><i class="ti ti-notes"></i>${esc(d.conds[sel.sid].メモ)}</div>` : ''}
     <div class="pal-row"><span class="pal-lbl">勤務</span><div class="pal-btns">${work}<span class="pal-sep"></span>${eventQuickBtns()}</div></div>
     <div class="pal-row"><span class="pal-lbl">休み</span><div class="pal-btns">${off}
