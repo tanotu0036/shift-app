@@ -65,6 +65,8 @@ function shiftPickMonth(ym) {
 }
 
 // ---------- 表示用 ----------
+// 長い記号（6(6h)・③+0.5・時刻など）は文字を小さくして、列の幅が広がらないようにする
+function txLen(t) { const n = String(t || '').length; return n >= 6 ? 'tx-xl' : n >= 3 ? 'tx-l' : ''; }
 function cellText(c) {
   if (!c || !c.記号) return '';
   const a = Number(c.調整) || 0;
@@ -161,7 +163,7 @@ function shiftTableHTML() {
       const ghost = !c && r ? `<span class="ghost">${esc(r.種別 === '休み希望' ? symOfType('×') : r.種別 === '有給希望' ? symOfType('有') : r.種別 === '番希望' ? r.値 : r.種別 === '午前半休希望' ? '前半' : r.種別 === '午後半休希望' ? '後半' : r.種別 === '夏季休暇希望' ? '夏季' : '時')}</span>` : '';
       const col = cellColorOf(st.id, day.ds);
       const title2 = [col ? col.名前 : '', title].filter(Boolean).join('\n');
-      tds += `<td class="cell ${dcls(day)} ${cellKindClass(info)} ${fl} ${sel} ${col ? 'colored' : ''}" ${col ? `style="background:${esc(col.色)};color:${textOn(col.色)}"` : ''} title="${esc(title2)}" data-k="${st.id}|${day.ds}" onclick="selCell('${st.id}','${day.ds}',event)" onmousedown="cellDown('${st.id}','${day.ds}',event)" onmouseenter="cellEnter('${st.id}','${day.ds}')">${esc(cellText(c))}${ghost}${r ? '<span class="req-dot"></span>' : ''}</td>`;
+      tds += `<td class="cell ${dcls(day)} ${cellKindClass(info)} ${fl} ${sel} ${col ? 'colored' : ''} ${txLen(cellText(c))}" ${col ? `style="background:${esc(col.色)};color:${textOn(col.色)}"` : ''} title="${esc(title2)}" data-k="${st.id}|${day.ds}" onclick="selCell('${st.id}','${day.ds}',event)" onmousedown="cellDown('${st.id}','${day.ds}',event)" onmouseenter="cellEnter('${st.id}','${day.ds}')">${esc(cellText(c))}${ghost}${r ? '<span class="req-dot"></span>' : ''}</td>`;
     });
     const offCls = sum.assigned && sum.off !== sum.offTarget ? 'bad' : '';
     const vals = [
