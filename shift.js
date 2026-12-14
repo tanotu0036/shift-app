@@ -65,6 +65,29 @@ function shiftPickMonth(ym) {
 }
 
 // ---------- 表示用 ----------
+// 「希望・連絡」の文から、日付（22日・4日・22日、29日・25〜27日など）を拾って、その日の文を返す { 日: [文] }
+function commentDays(text) {
+  const out = {}, t = String(text || '').replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+  t.split(/[。\n！!？?]/).map(x => x.trim()).filter(Boolean).forEach(sen => {
+    const re = /((?:\d{1,2}\s*日?\s*[、,・とや～〜\-]\s*)*\d{1,2})\s*日/g; let m;
+    while ((m = re.exec(sen))) {
+      // 「どこかで1日」「2日間」「月に1日」など、日にちではなく日数の言い方は外す
+      const before = sen.slice(Math.max(0, m.index - 4), m.index), after = sen.slice(m.index + m[0].length, m.index + m[0].length + 2);
+      if (/どこか|月に|週に|あと|合計|計|毎月/.test(before) || /^(間|分|程度|くらい|ぐらい|ほど|以上|以内)/.test(after)) continue;
+      const parts = m[1].split(/([～〜\-])/); let prev = null, range = false;
+      parts.forEach(p => {
+        if (/^[～〜\-]$/.test(p)) { range = true; return; }
+        (p.match(/\d{1,2}/g) || []).forEach(n => {
+          const v = Number(n);
+          const add = d => { if (d >= 1 && d <= 31) { out[d] = out[d] || []; if (!out[d].includes(sen)) out[d].push(sen); } };
+          if (range && prev != null && v >= prev) { for (let d = prev + 1; d <= v; d++) add(d); } else add(v);
+          prev = v; range = false;
+        });
+      });
+    }
+  });
+  return out;
+}
 // 長い記号（6(6h)・③+0.5・時刻など）は文字を小さくして、列の幅が広がらないようにする
 function txLen(t) { const n = String(t || '').length; return n >= 6 ? 'tx-xl' : n >= 3 ? 'tx-l' : ''; }
 function cellText(c) {
@@ -146,6 +169,7 @@ function shiftTableHTML() {
   // ---- 職員の行 ----
   const inSel = {}; if (isMulti()) selRange().forEach(x => inSel[x.sid + '|' + x.ds] = true);
   // クラスの境界線（職員タブの「並べ替え」で、引く・引かないを決められる）
+  const cmtDays = {}; (d.comments || []).forEach(c => cmtDays[c.職員id] = commentDays(c.コメント));
   const rows = d.staff.map((st, si) => {
     const clsEnd = boundaryAfter(d.staff, si, d.rules) || si === d.staff.length - 1;   // いちばん下の人の下にも線
     const sum = ev.staffSum[st.id];
@@ -162,8 +186,9 @@ function shiftTableHTML() {
       const title = [reqTitle, ...flags.map(f => f.msg)].filter(Boolean).join('\n');
       const ghost = !c && r ? `<span class="ghost">${esc(r.種別 === '休み希望' ? symOfType('×') : r.種別 === '有給希望' ? symOfType('有') : r.種別 === '番希望' ? r.値 : r.種別 === '午前半休希望' ? '前半' : r.種別 === '午後半休希望' ? '後半' : r.種別 === '夏季休暇希望' ? '夏季' : '時')}</span>` : '';
       const col = cellColorOf(st.id, day.ds);
-      const title2 = [col ? col.名前 : '', title].filter(Boolean).join('\n');
-      tds += `<td class="cell ${dcls(day)} ${cellKindClass(info)} ${fl} ${sel} ${col ? 'colored' : ''} ${txLen(cellText(c))}" ${col ? `style="background:${esc(col.色)};color:${textOn(col.色)}"` : ''} title="${esc(title2)}" data-k="${st.id}|${day.ds}" onclick="selCell('${st.id}','${day.ds}',event)" onmousedown="cellDown('${st.id}','${day.ds}',event)" onmouseenter="cellEnter('${st.id}','${day.ds}')">${esc(cellText(c))}${ghost}${r ? '<span class="req-dot"></span>' : ''}</td>`;
+      const cmt = ((cmtDays[st.id] || {})[Number(day.ds.slice(8))]) || null;
+      const title2 = [col ? col.名前 : '', title, cmt ? '希望・連絡：' + cmt.join(' ') : ''].filter(Boolean).join('\n');
+      tds += `<td class="cell ${dcls(day)} ${cellKindClass(info)} ${fl} ${sel} ${col ? 'colored' : ''} ${txLen(cellText(c))}" ${col ? `style="background:${esc(col.色)};color:${textOn(col.色)}"` : ''} title="${esc(title2)}" data-k="${st.id}|${day.ds}" onclick="selCell('${st.id}','${day.ds}',event)" onmousedown="cellDown('${st.id}','${day.ds}',event)" onmouseenter="cellEnter('${st.id}','${day.ds}')">${esc(cellText(c))}${ghost}${r || cmt ? '<span class="req-dot"></span>' : ''}</td>`;
     });
     const offCls = sum.assigned && sum.off !== sum.offTarget ? 'bad' : '';
     const vals = [
@@ -394,6 +419,7 @@ function paletteHTML() {
       <button class="sheet-x" onclick="moveSel(0,-1)" title="前の日"><i class="ti ti-chevron-left"></i></button>
       <button class="sheet-x" onclick="moveSel(0,1)" title="次の日"><i class="ti ti-chevron-right"></i></button>
       <button class="sheet-x" onclick="SH.sel=null;SH.selEnd=null;render()"><i class="ti ti-x"></i></button></div>
+    ${!isMulti() ? (() => { const cm = (d.comments || []).find(c => c.職員id === sel.sid); const l = cm ? (commentDays(cm.コメント)[Number(sel.ds.slice(8))] || []) : []; return l.length ? `<div class="pal-memo pal-cmt"><i class="ti ti-message"></i>希望・連絡：${esc(l.join(' '))}</div>` : ''; })() : ''}
     ${!isMulti() && ((d.conds || {})[sel.sid] || {}).メモ ? `<div class="pal-memo"><i class="ti ti-notes"></i>${esc(d.conds[sel.sid].メモ)}</div>` : ''}
     <div class="pal-row"><span class="pal-lbl">勤務</span><div class="pal-btns">${work}<span class="pal-sep"></span>${eventQuickBtns()}</div></div>
     <div class="pal-row"><span class="pal-lbl">休み</span><div class="pal-btns">${off}
