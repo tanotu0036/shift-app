@@ -383,7 +383,7 @@ function csvImportHTML() {
   if (!c) return `<div class="csv-drop">
       <b>登降園の記録（CSV）を読み込む</b>　<span class="muted">複数のファイルをまとめて選べます（例：4月〜11月の8か月分）</span><br>
       <input type="file" accept=".csv,text/csv" multiple onchange="rpReadCSV(this.files)">
-      <div class="note" style="margin-top:6px">1行に「日付・登園時刻・降園時刻」と、園児の名前またはクラスがあるCSVに対応しています。園児の名前などはこの画面の中だけで使い、保存するのは<b>時間ごとの人数だけ</b>です。</div></div>`;
+      <div class="note" style="margin-top:6px"><div class="csv-hint"><i class="ti ti-file-text"></i><span>入れるファイル：登降園システムの<b>「公金管理システム（ピムス）連携（月ごと・CSV）」</b>で出したCSV（1か月分ずつ。何か月分でもまとめて選べます）</span></div>1行に「日付・登園時刻・降園時刻」と、園児の名前またはクラスがあるCSVに対応しています。園児の名前などはこの画面の中だけで使い、保存するのは<b>時間ごとの人数だけ</b>です。</div></div>`;
   const cols = ['', ...c.header];
   const sel = (key, label, required) => `<label>${label}${required ? ' <span class="req">*</span>' : ''}</label>
     <select class="input" onchange="RP.csv.map.${key}=this.value;rpGuessGroups();render()">${cols.map(h => `<option value="${esc(h)}" ${h === c.map[key] ? 'selected' : ''}>${h ? esc(h) : '（なし）'}</option>`).join('')}</select>`;
