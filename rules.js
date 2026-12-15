@@ -32,7 +32,8 @@ const ShiftRules = (() => {
     使わない番: [],            // 自動作成で入れない番（個人条件の「入れる番」で選んだ人は別）
     遅番の翌日早番NG: true,     // 遅番の次の日に早番を入れない
     ほかの遅番なし: true,
-    同じクラスで同じ番を避ける: true,   // 同じ担当クラスの人どうしが、同じ日に同じ番にならないように（できるだけ）       // その日の遅番（平日8番など）のほかに、遅番の印がある番（7番など）を自動で入れない
+    同じクラスで同じ番を避ける: true,
+    合同クラス: [],             // 合同で過ごすクラスの組み合わせ（例：[['1歳児','2歳児']]）。同じクラスとして扱う   // 同じ担当クラスの人どうしが、同じ日に同じ番にならないように（できるだけ）       // その日の遅番（平日8番など）のほかに、遅番の印がある番（7番など）を自動で入れない
     番の組み方: [],            // 早番・遅番以外の番を、優先順に何人ずつ入れるか [{番, 人数, 優先, 曜日:'毎日'|'平日'|'土曜'}]
     休みの前後: { 平日: { 前日早く: false, 翌日遅く: false }, 土曜: { 前日早く: false, 翌日遅く: false } },   // 休みの前日は早い番、休みの次の日は遅い番（平日・土曜別）
     // 児童育成協会（企業主導型保育事業）の加算のうち、職員ごとに印をつけるもの。園で使う加算に合わせて、ルール画面で足したり消したりできる
@@ -264,6 +265,12 @@ const ShiftRules = (() => {
     if (r.対象 === '行事の前の日') { const nx = days[day.d]; return !!(nx && ev[nx.ds]); }
     if (r.対象 === '曜日') return (r.曜日 || []).includes(day.wd);
     return (r.日 || []).map(Number).includes(day.d);
+  }
+  // 同じクラスかどうかを見るためのキー（合同クラスはまとめて1つ）
+  function clsGroupKey(rules, cls) {
+    const c = String(cls || '').trim(); if (!c) return '';
+    const g = (rules.合同クラス || []).find(a => Array.isArray(a) && a.length >= 2 && a.includes(c));
+    return g ? 'G:' + g.slice().sort().join('+') : c;
   }
   function cmpBad(n, want, cmp) { return cmp === '以下' ? n > want : cmp === 'ちょうど' ? n !== want : n < want; }
   // その日の定型ルール違反
@@ -756,6 +763,13 @@ const ShiftRules = (() => {
         const offs = ids.filter(id => id !== st.id && isOffLike(kindAt(id, day.ds))).length;
         if (offs >= max) s -= r.レベル === '注意' ? 5 : 50;
       });
+      // 同じクラス（合同クラスを含む）の人がすでに休みの日は避ける
+      if (rules.同じクラスで同じ番を避ける !== false && !st.数えない) {
+        const k = clsGroupKey(rules, st.担当クラス);
+        if (k) s -= staff.filter(o => o.id !== st.id && !o.数えない && clsGroupKey(rules, o.担当クラス) === k && isOffLike(kindAt(o.id, day.ds))).length * 6;
+      }
+      // 土曜の休みをまんべんなく：すでに土曜休みが多い人ほど、土曜に休みを入れにくく
+      if (day.sat) s -= days.filter(d => d.sat && d.open && d.ds !== day.ds && isOffLike(kindAt(st.id, d.ds))).length * 3;
       // 細かいルール「休みにしない日」
       activeRules(rules, '休みにしない日').forEach(r => {
         if (r.職員 && r.職員.length && !r.職員.includes(st.id)) return;
@@ -892,7 +906,7 @@ const ShiftRules = (() => {
     };
     // 同じ担当クラスで、その日すでに同じ番の人数（数えない人・クラスなしは見ない）
     const sameClsOn = rules.同じクラスで同じ番を避ける !== false;
-    const clsKey = st => String(st.担当クラス || '').trim();
+    const clsKey = st => clsGroupKey(rules, st.担当クラス);
     const sameCls = (st, sym, day) => {
       if (!sameClsOn || st.数えない || !clsKey(st)) return 0;
       return staff.filter(o => o.id !== st.id && !o.数えない && clsKey(o) === clsKey(st) && (out[o.id][day.ds] || {}).記号 === sym).length;

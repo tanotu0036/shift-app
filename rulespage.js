@@ -109,7 +109,8 @@ function rulesPageHTML() {
     <div class="note">早番・その日の最終の番には、人数分と保育士1名以上が必要として判定します。自動作成では、早番・遅番を決めた人数より多く入れません。</div>
     <label class="rp-check"><input type="checkbox" ${r.遅番の翌日早番NG !== false ? 'checked' : ''} onchange="rpSet('遅番の翌日早番NG', this.checked)"> 遅番の次の日に早番を入れない</label>
     <label class="rp-check"><input type="checkbox" ${r.ほかの遅番なし !== false ? 'checked' : ''} onchange="rpSet('ほかの遅番なし', this.checked)"> その日の遅番のほかに、遅い番（遅番の印がある番）を入れない <span class="muted">（例：平日は8番がいるので7番を入れない）</span></label>
-    <label class="rp-check"><input type="checkbox" ${r.同じクラスで同じ番を避ける !== false ? 'checked' : ''} onchange="rpSet('同じクラスで同じ番を避ける', this.checked)"> 同じクラスの人どうしを、同じ日に同じ番にしない（できるだけ） <span class="muted">（職員の「担当クラス」が同じ人。配置基準が足りないときは、そちらを優先）</span></label>
+    <label class="rp-check"><input type="checkbox" ${r.同じクラスで同じ番を避ける !== false ? 'checked' : ''} onchange="rpSet('同じクラスで同じ番を避ける', this.checked)"> 同じクラスの人どうしを、同じ日に同じ番にしない（できるだけ） <span class="muted">（職員の「担当クラス」が同じ人。休みもなるべく重ねない。配置基準が足りないときは、そちらを優先）</span></label>
+    ${mergedClsHTML(r)}
     <div class="rp-sub">自動作成で使わない番 <span class="muted">（押して選ぶ。個人条件の「入れる番」で選んだ人には入れます）</span></div>
     <div class="chips">${pats.filter(p => p.種別 === '勤務').map(p => `<button class="chip chip-sm ${(r.使わない番 || []).map(String).includes(String(p.記号)) ? 'on' : ''}" onclick="rpToggle('使わない番', '${esc(p.記号)}')">${esc(p.記号)}番</button>`).join('')}</div></div>`;
 
@@ -137,6 +138,16 @@ function rulesPageHTML() {
   </div>`;
 }
 
+// 合同で過ごすクラス（同じクラスとして扱う組み合わせ）
+function mergedClsHTML(r) {
+  const all = [...new Set((S.boot.staff || []).map(s => String(s.担当クラス || '').trim()).filter(Boolean))];
+  const groups = Array.isArray(r.合同クラス) ? r.合同クラス : [];
+  return `<div class="rp-sub"><div class="muted" style="margin-bottom:4px">合同で過ごすクラス（同じクラスとして扱います）</div>
+    ${groups.map((g, i) => `<div class="rp-merge">${all.map(c => `<button class="chip chip-xs ${(g || []).includes(c) ? 'on' : ''}" onclick="rpToggle('合同クラス.${i}', '${esc(c)}')">${esc(c)}</button>`).join('')}
+      <button class="icon-btn" title="この組み合わせを消す" onclick="RP.r.合同クラス.splice(${i},1);rpDirty();render()"><i class="ti ti-trash"></i></button></div>`).join('')}
+    <button class="btn btn-ghost btn-sm" onclick="(RP.r.合同クラス=RP.r.合同クラス||[]).push([]);rpDirty();render()"><i class="ti ti-plus"></i>合同のクラスを追加</button></div>`;
+}
+
 // Claude に頼んで自動作成に組み込んだルールの一覧（[内容, 切りかえ場所]）。新しく組み込んだら、ここに足す
 const BUILTIN_RULES = [
   ['給食室・事務室・園長は、配置・番の人数に数えない', '配置基準の「数えないクラス」'],
@@ -153,6 +164,9 @@ const BUILTIN_RULES = [
   ['次の日に早番の希望がある人は、前の日を遅番にしない', ''],
   ['番や時間の希望がある日は、なるべく休みにしない', ''],
   ['同じクラスの人どうしを、同じ日に同じ番にしない（できるだけ）', '早番・遅番のチェック'],
+  ['同じクラスの人どうしの休みを、同じ日に重ねない（できるだけ）', '早番・遅番のチェック'],
+  ['合同で過ごすクラス（1歳児と2歳児など）は、同じクラスとして扱う', '早番・遅番の「合同で過ごすクラス」'],
+  ['土曜の休みを、みんなにまんべんなく入れる', ''],
 ];
 
 // ---------- 個人の設定（一覧で見る・その場で変える） ----------
