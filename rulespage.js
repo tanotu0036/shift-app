@@ -334,16 +334,23 @@ function rpKidNum(i, val) {
 function stayHTML() {
   const r = RP.r, st = r.滞在;
   const statLbl = { p90: '多い日に合わせる（9割の日はこの人数以下）', avg: '平均', max: 'いちばん多い日' };
+  const jd = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); return m ? `${m[1]}年${Number(m[2])}月${Number(m[3])}日` : (d || ''); };
+  const period = (st && st.期間 || '').split('〜').map(jd).join(' 〜 ').replace(/^(\d+年)(.*) 〜 \1/, '$1$2 〜 ');
+  const now = ShiftRules.enrollBy(r);
+  const enr = e => ShiftRules.AGE_GROUPS.map(a => `${a} ${e[a] || 0}人`).join('・');
   const src = st && st.平日
-    ? `<div class="alert alert-info" style="margin:0 0 10px"><i class="ti ti-file-check"></i><div>
-        <b>登降園の記録から計算しています</b>（${esc(st.期間 || '')}${st.分け方 ? '・年齢は在籍の割合で分けた目安' : ''}・平日${st.日数 ? st.日数.平日 : '?'}日／土曜${st.日数 ? st.日数.土曜 : '?'}日・${esc(statLbl[st.基準] || '')}）
-        <button class="btn btn-ghost btn-sm" style="margin-left:8px" onclick="if(confirm('記録からの計算をやめて、在籍人数×登園率で計算しますか？')){delete RP.r.滞在;rpDirty();render()}">記録を使わない</button></div></div>`
+    ? `<div class="alert alert-info stay-src" style="margin:0 0 10px"><i class="ti ti-file-check"></i><div>
+        <div class="stay-src-h">いま使っている登降園の記録：<b>${esc(period || '期間不明')}</b></div>
+        <div class="muted">平日${st.日数 ? st.日数.平日 : '?'}日・土曜${st.日数 ? st.日数.土曜 : '?'}日分／${esc(statLbl[st.基準] || '')}${st.分け方 ? '／年齢は在籍の割合で分けた目安' : ''}${st.作成 ? `／${jd(st.作成)}に読み込み` : ''}</div>
+        <label class="rp-check" style="margin-top:6px"><input type="checkbox" ${st.在籍調整 ? 'checked' : ''} onchange="rpStayAdj(this.checked)">今の在籍人数に合わせて、人数を増やす・減らす <span class="muted">（新年度などで在籍が変わったとき）</span></label>
+        ${st.在籍調整 && st.在籍 ? `<div class="muted" style="font-size:12px">読み込んだときの在籍：${enr(st.在籍)}<br>今の在籍（上の「クラスと在籍人数」）：${enr(now)}<br>例：0歳が3人→6人なら、記録の0歳の人数を2倍にして計算します。記録のときにいなかった年齢は、登園率の割合で見込みます。</div>` : ''}
+        <button class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="if(confirm('記録からの計算をやめて、在籍人数×登園率で計算しますか？')){delete RP.r.滞在;rpDirty();render()}">記録を使わない（在籍人数×登園率で見込む）</button></div></div>`
     : `<div class="alert alert-warn" style="margin:0 0 10px"><i class="ti ti-info-circle"></i><div>いまは「在籍人数×登園率（下の割合）」で見込んでいます。登降園の記録（CSV）を読み込むと、実際の人数で計算できます。</div></div>`;
   return `<div class="rp-card"><h4><i class="ti ti-chart-bar"></i>時間ごとの園児数（必要な保育従事者の計算に使います）</h4>
     ${src}
     ${csvImportHTML()}
     ${stayTableHTML()}
-    ${st && st.平日 ? '' : rateHTML()}
+    ${st && st.平日 && !st.在籍調整 ? '' : rateHTML()}
     ${builtinHTML('園児数')}
   </div>`;
 }
@@ -364,6 +371,12 @@ function stayTableHTML() {
     <tbody><tr class="grp"><th colspan="${times.length + 1}">平日</th></tr>${block(false)}
     <tr class="grp"><th colspan="${times.length + 1}">土曜</th></tr>${block(true)}</tbody></table></div>`;
 }
+function rpStayAdj(on) {
+  const st = RP.r.滞在; if (!st) return;
+  st.在籍調整 = on;
+  if (on && !st.在籍) st.在籍 = ShiftRules.enrollBy(RP.r);   // 以前に読み込んだ記録：今の在籍を「読み込んだときの在籍」とする
+  rpDirty(); render();
+}
 function rateHTML() {
   const r = RP.r;
   const rows = r.登園率.map(([t, v], i) => `<span class="rate-item"><input class="input" type="time" value="${esc(t)}" onchange="RP.r.登園率[${i}][0]=this.value;rpDirty();render()">
@@ -381,7 +394,7 @@ function rateHTML() {
 function csvImportHTML() {
   const c = RP.csv;
   if (!c) return `<div class="csv-drop">
-      <b>登降園の記録（CSV）を読み込む</b>　<span class="muted">複数のファイルをまとめて選べます（例：4月〜11月の8か月分）</span><br>
+      <b>${RP.r.滞在 && RP.r.滞在.平日 ? '別の登降園の記録（CSV）で読み込み直す' : '登降園の記録（CSV）を読み込む'}</b>${RP.r.滞在 && RP.r.滞在.平日 ? '<span class="muted">（いまの記録と入れ替わります）</span>' : ''}　<span class="muted">複数のファイルをまとめて選べます（例：4月〜11月の8か月分）</span><br>
       <input type="file" accept=".csv,text/csv" multiple onchange="rpReadCSV(this.files)">
       <div class="note" style="margin-top:6px"><div class="csv-hint"><i class="ti ti-file-text"></i><span>入れるファイル：登降園システムの<b>「公金管理システム（ピムス）連携（月ごと・CSV）」</b>で出したCSV（1か月分ずつ。何か月分でもまとめて選べます）</span></div>1行に「日付・登園時刻・降園時刻」と、園児の名前またはクラスがあるCSVに対応しています。園児の名前などはこの画面の中だけで使い、保存するのは<b>時間ごとの人数だけ</b>です。</div></div>`;
   const cols = ['', ...c.header];
@@ -614,6 +627,8 @@ function rpApplyCSV() {
   const stay = ShiftRules.stayFromRecords(recs, c.stat, by === 'ratio' ? rpShares() : null);
   if (!stay) { toast('使える記録がありませんでした。列の選び方を確認してください'); return; }
   stay.作成 = new Date().toISOString().slice(0, 10);
+  stay.在籍 = ShiftRules.enrollBy(RP.r);   // 読み込んだときの在籍（あとで在籍が変わったら、この比で調整できる）
+  stay.在籍調整 = true;
   RP.r.滞在 = stay;
   RP.csv = null;
   rpDirty();

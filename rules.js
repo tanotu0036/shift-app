@@ -177,6 +177,7 @@ const ShiftRules = (() => {
   }
   function hhmm(m) { return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
   //  minus: { 年齢区分: 人数 } … 職員の子どもが親と一緒に降園して減る人数
+  function enrollBy(rules) { const e = {}; AGE_GROUPS.forEach(a => e[a] = 0); (rules.児童 || []).forEach(c => { if (e[c.区分] !== undefined) e[c.区分] += Number(c.人数) || 0; }); return e; }
   function needAt(rules, minute, isSat, minus) {
     const g = {}; AGE_GROUPS.forEach(a => g[a] = 0);
     let total = 0;
@@ -184,7 +185,21 @@ const ShiftRules = (() => {
     if (stay && stay.平日) {
       // 登降園の記録（CSV）から計算した、時間帯ごとの園児数
       const row = ((isSat ? stay.土曜 : stay.平日) || {})[hhmm(minute)] || {};
-      AGE_GROUPS.forEach(a => { g[a] = Number(row[a]) || 0; total += g[a]; });
+      // 在籍人数に合わせる：読み込んだときの在籍（stay.在籍）と今の在籍の比で増やす・減らす（新年度など）
+      const adj = stay.在籍調整 && stay.在籍 ? enrollBy(rules) : null;
+      let rate = null;
+      AGE_GROUPS.forEach(a => {
+        let v = Number(row[a]) || 0;
+        if (adj) {
+          const was = Number(stay.在籍[a]) || 0, now = adj[a] || 0;
+          if (was > 0) v = Math.ceil(v * now / was - 1e-9);
+          else if (now > 0) {   // 記録のときにいなかった年齢：割合で見込む
+            if (rate == null) { rate = rateAt(rules, minute); if (isSat) rate = rate * (Number(rules.土曜登園率) || 0) / 100; }
+            v = Math.ceil(now * rate / 100 - 1e-9);
+          }
+        }
+        g[a] = v; total += v;
+      });
     } else {
       let rate = rateAt(rules, minute);
       if (isSat) rate = rate * (Number(rules.土曜登園率) || 0) / 100;
@@ -1196,7 +1211,7 @@ const ShiftRules = (() => {
 
   return {
     DEFAULT_RULES, DEFAULT_PATTERNS, AGE_GROUPS,
-    mergeRules, evaluate, generate, cellInfo, needAt, toMin, fromMin, category, parseTimeReq, hhmm, stayFromRecords,
+    mergeRules, evaluate, generate, cellInfo, needAt, enrollBy, toMin, fromMin, category, parseTimeReq, hhmm, stayFromRecords,
   };
 })();
 if (typeof module !== 'undefined') module.exports = ShiftRules;
