@@ -38,7 +38,7 @@ const ShiftRules = (() => {
     // 児童育成協会（企業主導型保育事業）の加算のうち、職員ごとに印をつけるもの。園で使う加算に合わせて、ルール画面で足したり消したりできる
     //  加算に入る職員は、配置基準の人数に数えない
     加算一覧: ['病児保育加算（体調不良児対応型）', '保育補助者雇上強化加算', '連携推進加算', '保育体制強化加算'],
-    細かいルール: [],         // 定型ルール（番の人数・時間帯の人数・同時に休まない・番の回数）
+    細かいルール: [],         // 定型ルール（番の人数・時間帯の人数・同時に休まない・番の回数・同じ番の連続・番の優先・曜日の番・休みにしない日）
     ルールメモ: '',            // 自由記述のルール（シフト表の上に表示して確認に使う）
     児童: [
       { クラス: '0歳', 区分: '0歳', 人数: 4 },
@@ -256,6 +256,14 @@ const ShiftRules = (() => {
   const offLike = k => k === 'off' || k === 'offreq' || k === 'paid' || k === 'special';
   function activeRules(rules, kind) {
     return (rules.細かいルール || []).filter(r => !r.無効 && (!kind || r.種類 === kind));
+  }
+  // 細かいルール「休みにしない日」：その日が当てはまるか
+  function noOffDayMatch(rules, r, day, days) {
+    const ev = rules.行事 || {};
+    if (r.対象 === '行事の日') return !!ev[day.ds];
+    if (r.対象 === '行事の前の日') { const nx = days[day.d]; return !!(nx && ev[nx.ds]); }
+    if (r.対象 === '曜日') return (r.曜日 || []).includes(day.wd);
+    return (r.日 || []).map(Number).includes(day.d);
   }
   function cmpBad(n, want, cmp) { return cmp === '以下' ? n > want : cmp === 'ちょうど' ? n !== want : n < want; }
   // その日の定型ルール違反
@@ -491,6 +499,37 @@ const ShiftRules = (() => {
       });
     });
 
+    // 細かいルール：同じ番の連続・曜日の番・休みにしない日
+    const nameOf = sid => (staff.find(s => s.id === sid) || {}).職員名 || '';
+    const symOfCell = (sid, ds) => { const i = cellInfo((sh[sid] || {})[ds], patMap); return i.kind === 'work' && i.pat ? String(i.pat.記号) : ''; };
+    activeRules(rules, '同じ番の連続').forEach(r => {
+      const lv = r.レベル === '注意' ? 'warn' : 'error', max = Number(r.日数) || 2;
+      const ids = r.職員 && r.職員.length ? r.職員 : staff.map(s => s.id);
+      ids.forEach(sid => {
+        let run = [];
+        const end = () => { if (run.length > max) { issues.push({ level: lv, sid, msg: `${nameOf(sid)}：${r.番}番が${run.length}日続いています（ルール：続けて${max}日まで）` }); run.slice(max).forEach(ds => flag(sid, ds, lv, `${r.番}番が続いています（${max}日まで）`)); } run = []; };
+        days.forEach(day => { if (symOfCell(sid, day.ds) === String(r.番)) run.push(day.ds); else end(); });
+        end();
+      });
+    });
+    activeRules(rules, '曜日の番').forEach(r => {
+      const lv = r.レベル === '注意' ? 'warn' : 'error';
+      (r.職員 || []).forEach(sid => days.forEach(day => {
+        if (!day.open || !(r.曜日 || []).includes(day.wd)) return;
+        const v = symOfCell(sid, day.ds);
+        if (v && v !== String(r.番)) { issues.push({ level: lv, sid, ds: day.ds, msg: `${nameOf(sid)}：${day.d}日は${r.番}番のルールです（${v}番）` }); flag(sid, day.ds, lv, `この曜日は${r.番}番のルールです`); }
+      }));
+    });
+    activeRules(rules, '休みにしない日').forEach(r => {
+      const lv = r.レベル === '注意' ? 'warn' : 'error';
+      const ids = r.職員 && r.職員.length ? r.職員 : staff.map(s => s.id);
+      days.forEach(day => {
+        if (!day.open || !noOffDayMatch(rules, r, day, days)) return;
+        ids.forEach(sid => { const st = staff.find(s => s.id === sid); if (!st) return;
+          if (cellInfo((sh[sid] || {})[day.ds], patMap).kind === 'off') { issues.push({ level: lv, sid, ds: day.ds, msg: `${st.職員名}：${day.d}日は休みにしない日です` }); flag(sid, day.ds, lv, '休みにしない日です'); } });
+      });
+    });
+
     // 偏り（遅番・土曜休み）
     const active = staff.filter(st => staffSum[st.id].assigned > 0);
     const lateable = active.filter(st => allowedPatterns(ctx, st.id, ctx.patterns).some(p => p.遅番フラグ === '1'));
@@ -717,6 +756,11 @@ const ShiftRules = (() => {
         const offs = ids.filter(id => id !== st.id && isOffLike(kindAt(id, day.ds))).length;
         if (offs >= max) s -= r.レベル === '注意' ? 5 : 50;
       });
+      // 細かいルール「休みにしない日」
+      activeRules(rules, '休みにしない日').forEach(r => {
+        if (r.職員 && r.職員.length && !r.職員.includes(st.id)) return;
+        if (noOffDayMatch(rules, r, day, days)) s -= r.レベル === '注意' ? 20 : 200;
+      });
       // 長い連勤を分ける日を優先
       s += runAround(st.id, day) * 0.4;
       // 番の希望・時間の希望がある日（働きたい日）は、なるべく休みにしない
@@ -806,6 +850,25 @@ const ShiftRules = (() => {
     const lateNG = rules.遅番の翌日早番NG !== false;
     const isLateSym = (sym, day) => { const p = patMap[sym]; return !!p && (p.遅番フラグ === '1' || String(sym) === lateSymOf(day)); };
     const symAt = (sid, i) => (i >= 0 && i < days.length) ? (out[sid][days[i].ds] || {}).記号 : null;
+    // 細かいルール（同じ番の連続・曜日の番・番の優先）から、その番を入れてよいか・どれだけ避けたいか
+    const R_RUN = activeRules(rules, '同じ番の連続'), R_WD = activeRules(rules, '曜日の番'), R_PRI = activeRules(rules, '番の優先');
+    const customCost = (st, sym, day) => {
+      let block = false, cost = 0; sym = String(sym);
+      R_RUN.forEach(r => {
+        if (String(r.番) !== sym || (r.職員 && r.職員.length && !r.職員.includes(st.id))) return;
+        let n = 1;
+        for (let i = day.d - 2; i >= 0 && String(symAt(st.id, i)) === sym; i--) n++;
+        for (let i = day.d; i < days.length && String(symAt(st.id, i)) === sym; i++) n++;
+        if (n > (Number(r.日数) || 2)) { if (r.レベル === '注意') cost += 3; else block = true; }
+      });
+      R_WD.forEach(r => {
+        if (!(r.職員 || []).includes(st.id) || !(r.曜日 || []).includes(day.wd)) return;
+        if (String(r.番) !== sym) cost += r.レベル === '注意' ? 4 : 20;
+      });
+      R_PRI.forEach(r => { if (String(r.後) === sym && patMap[r.先]) cost += 1; });
+      return { block, cost };
+    };
+    const cc = (st, sym, day) => customCost(st, sym, day).cost;
     // 早番・遅番がもう決めた人数いるか（配置に数える人だけ）
     const wantOf = (sym, day) => sym === earlySym ? Number(rules.早番.人数) : sym === lateSymOf(day) ? Number(rules.遅番.人数) : null;
     const fullSym = (sym, day) => { const w = wantOf(sym, day); return w != null && staff.filter(s => category(s) && (out[s.id][day.ds] || {}).記号 === sym).length >= w; };
@@ -823,6 +886,7 @@ const ShiftRules = (() => {
         // 次の日に早番の希望（番希望）がある人は、まだ次の日が決まっていなくても遅番にしない
         if (isLateSym(p.記号, day) && day.d < days.length) { const nr = (rq[st.id] || {})[days[day.d].ds]; if (nr && nr.種別 === '番希望' && String(nr.値) === String(earlySym)) return false; }
       }
+      if (customCost(st, p.記号, day).block) return false;   // 細かいルール「同じ番の連続」（必ず守る）
       const req = (rq[st.id] || {})[day.ds];
       return fitsTimeReq(cellInfo({ 記号: p.記号 }, patMap), req);
     };
@@ -897,6 +961,7 @@ const ShiftRules = (() => {
       }
       dayRuleProblems(rules, day, ws, counts, id => offLike(kindAt(id, day.ds))).forEach(p => { b += p.level === 'error' ? 100 : 3; });
       ws.forEach(w => { b += prefCost(w.st, w.info, day) * 0.3; });   // 休みの前後の番（できれば）
+      ws.forEach(w => { if (w.info.pat) b += cc(w.st, w.info.pat.記号, day); });   // 細かいルール（できれば）
       if (sameClsOn) ws.forEach((w, i) => ws.slice(i + 1).forEach(v => { if (!w.st.数えない && !v.st.数えない && clsKey(w.st) && clsKey(w.st) === clsKey(v.st) && w.info.pat && v.info.pat && w.info.pat.記号 === v.info.pat.記号) b += 2; }));   // 同じクラスで同じ番（できれば）
       if (withBreaks && rules.休憩を判定する && b < 50) b += planBreaks(rules, ws, counts).failed.length * 100;
       return b;
@@ -947,6 +1012,9 @@ const ShiftRules = (() => {
       free.slice().forEach(st => {
         const req = (rq[st.id] || {})[day.ds];
         if (req && req.種別 === '番希望' && patMap[req.値] && okFor(st, patMap[req.値], day)) { assign(st, patMap[req.値]); return; }
+        // 細かいルール「曜日の番」（○○さんは月・火は5番）
+        const wr = R_WD.find(r => (r.職員 || []).includes(st.id) && (r.曜日 || []).includes(day.wd) && patMap[r.番]);
+        if (wr && !(req && req.種別 === '時間希望') && okFor(st, patMap[wr.番], day)) { assign(st, patMap[wr.番]); return; }
         const al = allowedPatterns(ctx, st.id, ctx.patterns).filter(p => okFor(st, p, day));
         if (al.length === 1) assign(st, al[0]);
       });
@@ -963,7 +1031,7 @@ const ShiftRules = (() => {
           if (!cand.length) break;
           // 早番は休みの前日の人を先に・休みの次の日の人を後に（遅番は逆）
           const pref = st => key === 'early' ? (preOff(st, day) ? 0 : postOff(st, day) ? 2 : 1) : (postOff(st, day) ? 0 : preOff(st, day) ? 2 : 1);
-          cand.sort((a, b) => pref(a) - pref(b) || sameCls(a, sym, day) - sameCls(b, sym, day) || cnt[a.id][key] - cnt[b.id][key] || (cnt[a.id].pat[sym] || 0) - (cnt[b.id].pat[sym] || 0));
+          cand.sort((a, b) => pref(a) - pref(b) || cc(a, sym, day) - cc(b, sym, day) || sameCls(a, sym, day) - sameCls(b, sym, day) || cnt[a.id][key] - cnt[b.id][key] || (cnt[a.id].pat[sym] || 0) - (cnt[b.id].pat[sym] || 0));
           const st = cand[0];
           assign(st, p); if (category(st) === 'H') hasH = true; need--;
         }
@@ -979,7 +1047,7 @@ const ShiftRules = (() => {
         while (need > 0) {
           const cand = free.filter(st => category(st) && okFor(st, p, day));
           if (!cand.length) break;
-          const cost = st => prefCost(st, info, day) * 3 + sameCls(st, x.番, day) * 2 + (cnt[st.id].pat[x.番] || 0) * 0.5 + (category(st) === 'H' ? 0 : 0.1);
+          const cost = st => prefCost(st, info, day) * 3 + sameCls(st, x.番, day) * 2 + cc(st, x.番, day) * 2 + (cnt[st.id].pat[x.番] || 0) * 0.5 + (category(st) === 'H' ? 0 : 0.1);
           cand.sort((a, b) => cost(a) - cost(b));
           const st = cand[0];
           assign(st, p); mids.push(st); comboIds.add(st.id); need--;
@@ -1005,6 +1073,7 @@ const ShiftRules = (() => {
           sc -= (cnt[st.id].pat[p.記号] || 0) * 0.3;
           sc -= prefCost(st, info, day) * 1.5;
           sc -= sameCls(st, p.記号, day) * 3;   // 同じクラスの人と同じ番は避ける
+          sc -= cc(st, p.記号, day) * 3;        // 細かいルール（曜日の番・番の優先など）
           if (!best || sc > best.sc) best = { p, sc };
         });
         assign(st, best.p);

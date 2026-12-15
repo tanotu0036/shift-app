@@ -7,7 +7,7 @@
 // ============================================================
 
 const RP = { r: null, dirty: false, csv: null };
-const RULE_TYPES = ['番の人数', '時間帯の人数', '同時に休まない', '番の回数'];
+const RULE_TYPES = ['番の人数', '時間帯の人数', '同時に休まない', '番の回数', '同じ番の連続', '番の優先', '曜日の番', '休みにしない日'];
 
 function openRulesSheet() { go('rules'); }
 function loadRulesPage() {
@@ -130,7 +130,7 @@ function rulesPageHTML() {
     ${customRulesHTML()}
     <div class="rp-card"><h4><i class="ti ti-notes"></i>その他のルール（自由に書けます）</h4>
       <textarea class="input rp-memo" placeholder="例：&#10;・4月は新入園児が慣れるまで0歳に保育士を1名多くつける&#10;・Aさんは第2・第4土曜は休み&#10;・行事の前日は全員出勤" oninput="rpSet('ルールメモ', this.value)">${esc(r.ルールメモ || '')}</textarea>
-      <div class="note">ここに書いたルールは、シフト表の上に表示されます。自動作成はこの文を読めないので、守らせたいルールは Claude に伝えてください。自動作成に組み込むと、下の一覧に増えます。</div>
+      <div class="note">ここに書いたルールは、シフト表の上に表示されます。自動作成はこの文を読めないので、守らせたいルールは上の「細かいルール」で選んで作り、「保存する」を押してください。選べる種類にないルールは Claude に伝えてください。自動作成に組み込むと、下の一覧に増えます。</div>
       <details class="rp-builtin" open><summary><i class="ti ti-robot"></i>自動作成に組み込み済みのルール（${BUILTIN_RULES.length}件）</summary>
         <ol>${BUILTIN_RULES.map(x => `<li>${esc(x[0])}${x[1] ? `<span class="muted">（${esc(x[1])}）</span>` : ''}</li>`).join('')}</ol></details></div>
   </div>`;
@@ -630,6 +630,16 @@ function customRulesHTML() {
       body = `${people(i, r.職員)}<br>のうち、同じ日に休めるのは ${n(P(i) + '.人数', r.人数 == null ? 1 : r.人数)} 名まで <span class="muted">（休・×・有給などすべての休み）</span>`;
     } else if (r.種類 === '番の回数') {
       body = `${people(i, r.職員)}<span class="muted">（えらばない＝全員）</span><br>の ${sel(P(i) + '.番', r.番, [['遅番', '遅番（すべて）'], ...pats.map(p => [p, p + '番'])])} が、ひと月に ${n(P(i) + '.人数', r.人数)} 回 ${sel(P(i) + '.比較', r.比較 || '以下', ['以下', '以上'])}`;
+    } else if (r.種類 === '同じ番の連続') {
+      body = `${people(i, r.職員)}<span class="muted">（えらばない＝全員）</span><br>は、${sel(P(i) + '.番', r.番, pats.map(p => [p, p + '番']))} を続けて ${n(P(i) + '.日数', r.日数 == null ? 2 : r.日数)} 日まで <span class="muted">（それより多く続けない）</span>`;
+    } else if (r.種類 === '番の優先') {
+      body = `どちらでもよいときは、${sel(P(i) + '.後', r.後, pats.map(p => [p, p + '番']))} より ${sel(P(i) + '.先', r.先, pats.map(p => [p, p + '番']))} を先に使う <span class="muted">（配置基準が足りないときは、そちらを優先）</span>`;
+    } else if (r.種類 === '曜日の番') {
+      body = `${people(i, r.職員)}<br>は、${wd(i, r.曜日)} は ${sel(P(i) + '.番', r.番, pats.map(p => [p, p + '番']))} にする`;
+    } else if (r.種類 === '休みにしない日') {
+      const tgt = r.対象 || '日にち';
+      const which = tgt === '曜日' ? wd(i, r.曜日) : tgt === '日にち' ? `<span class="rp-wd">${Array.from({ length: 31 }, (_, k) => k + 1).map(d => `<button class="chip chip-xs ${(r.日 || []).map(Number).includes(d) ? 'on' : ''}" onclick="rpToggle('${P(i)}.日', ${d})">${d}</button>`).join('')}</span>` : '';
+      body = `${sel(P(i) + '.対象', tgt, [['日にち', '毎月の決まった日'], ['曜日', '決まった曜日'], ['行事の日', '行事のある日'], ['行事の前の日', '行事の前の日']])} ${which}<br>は、${people(i, r.職員)}<span class="muted">（えらばない＝全員）</span> を休みにしない <span class="muted">（自動の「休」を入れない。×・有給などの希望はそのまま）</span>`;
     }
     return `<div class="cr-row ${r.無効 ? 'off' : ''}">
       <div class="cr-kind">${esc(r.種類)}</div>
@@ -644,6 +654,10 @@ function customRulesHTML() {
     '時間帯の人数': '例：16:00〜18:00は保育士3名以上',
     '同時に休まない': '例：主任と副主任は同じ日に休まない',
     '番の回数': '例：遅番は月6回まで',
+    '同じ番の連続': '例：8番は続けて2日まで',
+    '番の優先': '例：3番より5番を先に使う',
+    '曜日の番': '例：村岡さんは月・火・水は5番',
+    '休みにしない日': '例：行事の前の日は全員出勤',
   };
   return `<div class="rp-card"><h4><i class="ti ti-list-check"></i>細かいルール（自動でチェック・自動作成に反映）</h4>
     ${rows || '<div class="empty" style="padding:14px">まだありません。下のボタンから追加してください。</div>'}
@@ -657,6 +671,10 @@ function rpAddRule(kind) {
   if (kind === '時間帯の人数') Object.assign(base, { 曜日: [], 開始: '16:00', 終了: '18:00', 対象: '保育士', 人数: 2 });
   if (kind === '同時に休まない') Object.assign(base, { 職員: [], 人数: 1 });
   if (kind === '番の回数') Object.assign(base, { 職員: [], 番: '遅番', 人数: 6, 比較: '以下' });
+  if (kind === '同じ番の連続') Object.assign(base, { 職員: [], 番: pats.includes('8') ? '8' : pats[pats.length - 1] || '1', 日数: 2 });
+  if (kind === '番の優先') Object.assign(base, { 先: pats.includes('5') ? '5' : pats[0] || '1', 後: pats.includes('3') ? '3' : pats[1] || '2', レベル: '注意' });
+  if (kind === '曜日の番') Object.assign(base, { 職員: [], 曜日: [], 番: pats[0] || '1' });
+  if (kind === '休みにしない日') Object.assign(base, { 対象: '行事の前の日', 日: [], 曜日: [], 職員: [] });
   (RP.r.細かいルール = RP.r.細かいルール || []).push(base);
   rpDirty(); render();
 }
