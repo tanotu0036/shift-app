@@ -257,8 +257,12 @@ function shiftTableHTML() {
     if (x.status === 'none') return '';
     const e = x.problems.filter(p => p.level === 'error');
     if (!e.length) return '<span class="st-o">○</span>';
-    const short = e.some(p => p.msg.includes('保育士不在') || p.msg.includes('保不在')) ? '保不在' : e.some(p => p.msg.includes('〜')) ? '基準未満' : e.some(p => p.msg.includes('休憩')) ? '休憩' : '要確認';
-    return `<span class="bad" style="cursor:pointer" onclick="openDayDetail('${day.ds}')">${short}</span>`;
+    // 早番・最終の番に保育士がいない＝「保育士／不在」、配置基準が足りない時間帯＝「基準／未満」（両方なら両方）
+    const lbl = [];
+    if (e.some(p => p.msg.includes('保不在'))) lbl.push('保育士<br>不在');
+    if (e.some(p => p.msg.includes('〜'))) lbl.push('基準<br>未満');
+    if (!lbl.length) lbl.push(e.some(p => p.msg.includes('休憩')) ? '休憩' : '要<br>確認');
+    return `<span class="bad" style="cursor:pointer" title="${esc(e.map(p => p.msg).join('\n'))}" onclick="openDayDetail('${day.ds}')">${lbl.join('<span class="jdg-sep"></span>')}</span>`;
   }, 'foot-judge');
   // クラスごとの出勤は「判定」の下
   const classes = [];
