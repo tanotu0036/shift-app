@@ -248,8 +248,8 @@ function shiftTableHTML() {
   // 出勤人数（全員）・配置人数（配置基準に数える人）を番ごとの人数の上に
   frow('出勤人数', (day, x) => x.workers || '', 'foot-top');
   frow('配置人数', (day, x) => x.placed || '');
-  workPats.forEach((p, i) => frow(`<span class="muted">${esc(p.記号)}番</span>`, (day, x) => x.perPat[p.記号] || '', 'foot-pat' + (i === 0 ? ' foot-top' : '')));
   frow('休み（休・×・有など）', (day, x) => x.offCount || '');
+  workPats.forEach((p, i) => frow(`<span class="muted">${esc(p.記号)}番</span>`, (day, x) => x.perPat[p.記号] || '', 'foot-pat' + (i === 0 ? ' foot-top' : '')));
   frow('必要数（最大）', (day, x) => x.open && x.peakNeed ? x.peakNeed : '');
   frow('最小の余裕', (day, x) => x.open && x.minSlack != null ? `<span class="${x.minSlack < 0 ? 'bad' : x.minSlack === 0 ? 'tight' : ''}">${x.minSlack}</span>` : '');
   frow('判定', (day, x) => {
