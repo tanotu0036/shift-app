@@ -12,6 +12,9 @@ const RULE_TYPES = ['番の人数', '時間帯の人数', '同時に休まない
 function openRulesSheet() { go('rules'); }
 function loadRulesPage() {
   RP.r = ShiftRules.mergeRules(S.boot.rules);
+  // 以前に読み込んだ登降園の記録（読み込んだときの在籍がない）：保存されている今の在籍を、読み込んだときの在籍として自動で覚える（次に保存したときに一緒に保存）
+  const st = RP.r.滞在;
+  if (st && st.平日 && !st.在籍) { st.在籍 = ShiftRules.enrollBy(RP.r); if (st.在籍調整 === undefined) st.在籍調整 = true; }
   RP.dirty = false; RP.csv = null;
   render();
 }
