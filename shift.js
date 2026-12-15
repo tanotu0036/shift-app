@@ -249,7 +249,10 @@ function shiftTableHTML() {
   frow('出勤人数', (day, x) => x.workers || '', 'foot-top');
   frow('配置人数', (day, x) => x.placed || '');
   frow('休み（休・×・有など）', (day, x) => x.offCount || '');
-  workPats.forEach((p, i) => frow(`<span class="muted">${esc(p.記号)}番</span>`, (day, x) => (x.perPat[p.記号] || '') + (x.noH && x.noH[p.記号] ? '<span class="no-h">保育士<br>不在</span>' : ''), 'foot-pat' + (i === 0 ? ' foot-top' : '')));
+  // 色を付ける番：早番・遅番（平日）と、番の組み方（平日）の第1優先の番（例：1・3・5・8番）
+  const rr = ShiftRules.mergeRules(d.rules || {});
+  const mainSyms = new Set([String(rr.早番.番), String(rr.遅番.平日)].concat((rr.番の組み方 || []).filter(x => x.曜日 !== '土曜' && (Number(x.優先) || 1) === 1).map(x => String(x.番))));
+  workPats.forEach((p, i) => frow(`<span class="muted">${esc(p.記号)}番</span>`, (day, x) => (x.perPat[p.記号] || '') + (x.noH && x.noH[p.記号] ? '<span class="no-h">保育士<br>不在</span>' : ''), 'foot-pat' + (i === 0 ? ' foot-top' : '') + (mainSyms.has(String(p.記号)) ? ' foot-main' : '')));
   frow('必要数（最大）', (day, x) => x.open && x.peakNeed ? x.peakNeed : '');
   frow('最小の余裕', (day, x) => x.open && x.minSlack != null ? `<span class="${x.minSlack < 0 ? 'bad' : x.minSlack === 0 ? 'tight' : ''}">${x.minSlack}</span>` : '');
   frow('判定', (day, x) => {
