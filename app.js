@@ -1206,7 +1206,7 @@ function setWeekStart(v) { localStorage.setItem('shift_week_start', String(v)); 
 
 // アプリの色（端末ごと）。色の中身は themes.js
 function setAppTheme(v) {
-  if (v) localStorage.setItem('shift_theme', v); else localStorage.removeItem('shift_theme');
+  localStorage.setItem('shift_theme', v || 'none');   // 「いつもの色」は 'none'（何もないとクレヨンになる）
   applyTheme(v); render();
   toast(v ? `「${(THEMES.find(t => t.id === v) || {}).name}」の色にしました` : 'いつもの色に戻しました');
 }

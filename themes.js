@@ -59,8 +59,12 @@ const THEMES = [
     '--p0': '#F7A8A8', '--p1': '#FCE38A', '--p2': '#FCE38A', '--p3': '#FCE38A', '--p4': '#FCE38A', '--p5': '#FCE38A', '--p6': '#9FD0F5' } },
 ];
 const THEME_KEYS = [...new Set(THEMES.flatMap(t => Object.keys(t.v || {})))];
+// まだ色を選んでいない端末は「クレヨン」。「いつもの色」を選んだら 'none' を保存する
+const DEFAULT_THEME = 'K';
 function appTheme() {
-  let id = localStorage.getItem('shift_theme') || '';
+  let id = localStorage.getItem('shift_theme');
+  if (id === null) return DEFAULT_THEME;
+  if (id === 'none') return '';
   if (id === 'tsumiki') { id = 'N'; localStorage.setItem('shift_theme', 'N'); }   // 前の名前から移す
   return THEMES.some(t => t.id === id) ? id : '';
 }
