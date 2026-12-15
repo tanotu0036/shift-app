@@ -708,7 +708,10 @@ function downloadShiftCSV() {
 function openCondSheet(sid) {
   const st = (S.boot.staff || []).find(s => s.id === sid);
   const c = Object.assign({ 入れる番: [], 固定休: [] }, (S.boot.conds || {})[sid] || {});
-  S.sheet = { type: 'cond', sid, name: st ? st.職員名 : '', c: JSON.parse(JSON.stringify(c)) };
+  // この人だけの「曜日の番」（細かいルール）。この画面で作る・直すと、保存のときにルールにも保存する
+  const wdr = ((S.boot.rules || {}).細かいルール || []).filter(r => r.種類 === '曜日の番' && (r.職員 || []).length === 1 && r.職員[0] === sid)
+    .map(r => ({ 曜日: (r.曜日 || []).slice(), 番: r.番, レベル: r.レベル || '注意', 無効: !!r.無効 }));
+  S.sheet = { type: 'cond', sid, name: st ? st.職員名 : '', c: JSON.parse(JSON.stringify(c)), wdr, wdr0: JSON.stringify(wdr) };
   render();
 }
 function condSheetHTML() {
@@ -735,9 +738,10 @@ function condSheetHTML() {
       <div class="field"><label>月の給与の上限（円）</label>${num('c_smax', c.月給与上限, '例：108333（扶養）')}</div>
     </div>
     <div class="note" style="margin-bottom:12px">月の給与の上限は「時給×労働時間」で判定します（扶養内：年130万円÷12＝108,333円）。</div>
+    ${condWdrHTML()}
     <div class="field"><label>この人のルール（自由に書けます）</label>
       <textarea class="input" id="c_memo" placeholder="例：&#10;・第2・第4土曜は休み&#10;・子どものお迎えがあるので水曜は17時まで&#10;・4月は0歳クラスに固定">${esc(c.メモ || '')}</textarea>
-      <div class="note" style="margin-top:4px">シフト表で名前の横に <i class="ti ti-notes"></i> が付き、その人のマスを選ぶと表示されます（自動のチェックはしません）。</div></div>
+      <div class="note" style="margin-top:4px">シフト表で名前の横に <i class="ti ti-notes"></i> が付き、その人のマスを選ぶと表示されます（自動作成は読みません。守らせたいことは上の「曜日の番」か、ルール画面の「細かいルール」で作ってください）。</div></div>
     <button class="btn btn-green btn-block" id="condSave" onclick="saveCondForm()"><i class="ti ti-check"></i>保存</button>`;
 }
 // 連勤の選び方。長い連勤ほど負担が大きいので「上限」だけでなく「なるべく作らない」を選べる
@@ -787,6 +791,17 @@ function readCondForm() {
   Object.keys(c).forEach(k => { if (c[k] === '') delete c[k]; });
   return c;
 }
+function condWdrHTML() {
+  const l = S.sheet.wdr, pats = (S.boot.patterns || []).filter(p => p.種別 === '勤務').map(p => p.記号);
+  const other = ((S.boot.rules || {}).細かいルール || []).filter(r => r.種類 === '曜日の番' && (r.職員 || []).length > 1 && r.職員.includes(S.sheet.sid)).length;
+  return `<div class="field"><label>曜日の番（自動作成に反映）</label>
+    ${l.map((r, i) => `<div class="wdr-row"><span class="chips">${WD_S.map((w, k) => `<button class="chip chip-xs ${r.曜日.includes(k) ? 'on' : ''}" onclick="condEdit(()=>{const a=S.sheet.wdr[${i}].曜日;const j=a.indexOf(${k});j<0?a.push(${k}):a.splice(j,1)})">${w}</button>`).join('')}</span>
+      は <select class="input wdr-s" onchange="S.sheet.wdr[${i}].番=this.value">${pats.map(p => `<option value="${esc(p)}" ${String(p) === String(r.番) ? 'selected' : ''}>${esc(p)}番</option>`).join('')}</select>
+      <select class="input wdr-s" onchange="S.sheet.wdr[${i}].レベル=this.value"><option value="注意" ${r.レベル !== '必須' ? 'selected' : ''}>できれば</option><option value="必須" ${r.レベル === '必須' ? 'selected' : ''}>必ず</option></select>
+      <button class="icon-btn" title="消す" onclick="condEdit(()=>S.sheet.wdr.splice(${i},1))"><i class="ti ti-trash"></i></button></div>`).join('')}
+    <button class="btn btn-ghost btn-sm" onclick="condEdit(()=>S.sheet.wdr.push({曜日:[],番:'${esc(pats[0] || '1')}',レベル:'注意'}))"><i class="ti ti-plus"></i>曜日の番を追加</button>
+    <div class="note" style="margin-top:4px">例：月・火・水は5番、木・金は3番。「できれば」は配置基準が足りない日は別の番になることがあります。ルール画面の「細かいルール」にも同じものが出ます。${other ? `ほかの人と一緒に作った曜日の番が${other}件あります（ルール画面で直せます）。` : ''}</div></div>`;
+}
 function condEdit(fn) { readCondForm(); fn(); render(); }
 function condTogglePat(i) {
   const sym = (S.boot.patterns || []).filter(p => p.種別 === '勤務')[i].記号;
@@ -797,6 +812,17 @@ async function saveCondForm() {
   document.getElementById('condSave').disabled = true;
   try {
     await ShiftAPI.saveCond(S.sheet.sid, c);
+    // 曜日の番が変わっていれば、ルール（細かいルール）にも保存
+    const sid = S.sheet.sid, wdr = S.sheet.wdr.filter(r => r.曜日.length);
+    if (JSON.stringify(wdr) !== S.sheet.wdr0) {
+      const r = ShiftRules.mergeRules(S.boot.rules);
+      r.細かいルール = (r.細かいルール || []).filter(x => !(x.種類 === '曜日の番' && (x.職員 || []).length === 1 && x.職員[0] === sid))
+        .concat(wdr.map(x => ({ 種類: '曜日の番', 職員: [sid], 曜日: x.曜日.slice().sort(), 番: x.番, レベル: x.レベル || '注意', 無効: !!x.無効 })));
+      await ShiftAPI.saveRules(S.garden, r);
+      S.boot.rules = r;
+      if (SH.data) SH.data.rules = Object.assign({}, SH.data.rules || {}, { 細かいルール: r.細かいルール });
+      if (typeof RP !== 'undefined' && RP.r) RP.r.細かいルール = JSON.parse(JSON.stringify(r.細かいルール));
+    }
     (S.boot.conds = S.boot.conds || {})[S.sheet.sid] = c;
     if (SH.data) { (SH.data.conds = SH.data.conds || {})[S.sheet.sid] = c; reEval(); }
     S.sheet = null; toast('条件を保存しました');
