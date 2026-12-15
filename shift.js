@@ -455,7 +455,11 @@ function paletteHTML() {
       <button class="sheet-x" onclick="moveSel(0,-1)" title="前の日"><i class="ti ti-chevron-left"></i></button>
       <button class="sheet-x" onclick="moveSel(0,1)" title="次の日"><i class="ti ti-chevron-right"></i></button>
       <button class="sheet-x" onclick="SH.sel=null;SH.selEnd=null;render()"><i class="ti ti-x"></i></button></div>
-    ${!isMulti() ? (() => { const cm = (d.comments || []).find(c => c.職員id === sel.sid); const l = cm ? (commentDays(cm.コメント)[Number(sel.ds.slice(8))] || []) : []; const w = l.length ? (shiftCtx().requests[sel.sid] || {})[sel.ds] : null; const wt = w && w.連絡から ? `（自動作成では「${w.種別 === '番希望' ? w.値 + '番希望' : w.種別 === '時間希望' ? w.値 : w.種別}」として扱います）` : w ? '（希望提出で入れた希望のほうを使います）' : l.length ? '（自動作成では読み取れない内容です）' : ''; return l.length ? `<div class="pal-memo pal-cmt"><i class="ti ti-message"></i>希望・連絡：${esc(l.join(' '))} <span class="muted">${esc(wt)}</span></div>` : ''; })() : ''}
+    ${!isMulti() ? (() => { const cm = (d.comments || []).find(c => c.職員id === sel.sid); const l = cm ? (commentDays(cm.コメント)[Number(sel.ds.slice(8))] || []) : []; const w = l.length ? (shiftCtx().requests[sel.sid] || {})[sel.ds] : null; const wt = w && w.連絡から ? `（自動作成では「${w.種別 === '番希望' ? w.値 + '番希望' : w.種別 === '時間希望' ? w.値 : w.種別}」として扱います）` : w ? '（希望提出で入れた希望のほうを使います）' : l.length ? '（自動作成では読み取れない内容です）' : ''; if (!cm || !String(cm.コメント || '').trim()) return '';
+      // 希望・連絡の全文を出し、この日についての文には印（黄色）を付ける
+      let html = esc(String(cm.コメント).trim());
+      l.forEach(x => { const e = esc(x); if (e && html.includes(e)) html = html.split(e).join(`<mark>${e}</mark>`); });
+      return `<div class="pal-memo pal-cmt"><i class="ti ti-message"></i><div>希望・連絡：${html}${wt ? ` <span class="muted">${esc(wt)}</span>` : ''}</div></div>`; })() : ''}
     ${!isMulti() && ((d.conds || {})[sel.sid] || {}).メモ ? `<div class="pal-memo"><i class="ti ti-notes"></i>${esc(d.conds[sel.sid].メモ)}</div>` : ''}
     <div class="pal-row"><span class="pal-lbl">勤務</span><div class="pal-btns">${work}<span class="pal-sep"></span>${eventQuickBtns()}</div></div>
     <div class="pal-row"><span class="pal-lbl">休み</span><div class="pal-btns">${off}
