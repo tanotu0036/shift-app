@@ -257,11 +257,12 @@ function shiftTableHTML() {
     if (x.status === 'none') return '';
     const e = x.problems.filter(p => p.level === 'error');
     if (!e.length) return '<span class="st-o">○</span>';
-    // 早番・最終の番に保育士がいない＝「保育士／不在」、配置基準が足りない時間帯＝「基準／未満」（両方なら両方）
+    // 配置基準が足りない時間帯＝「基準／未満」。早番・最終の番の保育士不在は、番ごとの人数の欄に出すのでここには出さない
     const lbl = [];
-    if (e.some(p => p.msg.includes('保不在'))) lbl.push('保育士<br>不在');
     if (e.some(p => p.msg.includes('〜'))) lbl.push('基準<br>未満');
-    if (!lbl.length) lbl.push(e.some(p => p.msg.includes('休憩')) ? '休憩' : '要<br>確認');
+    else if (e.some(p => p.msg.includes('休憩'))) lbl.push('休憩');
+    else if (e.some(p => !p.msg.includes('保不在'))) lbl.push('要<br>確認');
+    if (!lbl.length) return '';
     return `<span class="bad" style="cursor:pointer" title="${esc(e.map(p => p.msg).join('\n'))}" onclick="openDayDetail('${day.ds}')">${lbl.join('<span class="jdg-sep"></span>')}</span>`;
   }, 'foot-judge');
   // クラスごとの出勤は「判定」の下
