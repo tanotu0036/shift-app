@@ -785,6 +785,8 @@ const ShiftRules = (() => {
         const k = clsGroupKey(rules, st.担当クラス);
         if (k) s -= staff.filter(o => o.id !== st.id && !o.数えない && clsGroupKey(rules, o.担当クラス) === k && isOffLike(kindAt(o.id, day.ds))).length * 6;
       }
+      // 平日の休みをまんべんなく：すでに休み（希望休・有給も）の人が多い平日は避ける。配置に数えない加算の人も同じ（その日の人手が減るので）
+      if (!day.sat && rules.休みを平日にならす !== false && !st.数えない) s -= staff.filter(o => o.id !== st.id && !o.数えない && isOffLike(kindAt(o.id, day.ds))).length * (cat ? 1.5 : 3);
       // 土曜の休みをまんべんなく：すでに土曜休みが多い人ほど、土曜に休みを入れにくく
       if (day.sat) s -= days.filter(d => d.sat && d.open && d.ds !== day.ds && isOffLike(kindAt(st.id, d.ds))).length * 3;
       // 細かいルール「休みにしない日」
