@@ -251,8 +251,9 @@ function shiftTableHTML() {
   frow('休み（休・×・有など）', (day, x) => x.offCount || '');
   // 色を付ける番：早番・遅番（平日）と、番の組み方（平日）の第1優先の番（例：1・3・5・8番）
   const rr = ShiftRules.mergeRules(d.rules || {});
-  const mainSyms = new Set([String(rr.早番.番), String(rr.遅番.平日)].concat((rr.番の組み方 || []).filter(x => x.曜日 !== '土曜' && (Number(x.優先) || 1) === 1).map(x => String(x.番))));
-  workPats.forEach((p, i) => frow(`<span class="muted">${esc(p.記号)}番</span>`, (day, x) => (x.perPat[p.記号] || '') + (x.noH && x.noH[p.記号] ? '<span class="no-h">保育士<br>不在</span>' : ''), 'foot-pat' + (i === 0 ? ' foot-top' : '') + (mainSyms.has(String(p.記号)) ? ' foot-main' : '')));
+  //   番の名前を押すと、色を付ける・はずすを切りかえられる（この端末に保存）
+  const mainSyms = new Set(mainSymList(rr));
+  workPats.forEach((p, i) => frow(`<span class="muted pat-lbl" title="押すと、この行の色を付ける・はずす" onclick="toggleMainSym('${esc(p.記号)}')">${esc(p.記号)}番</span>`, (day, x) => (x.perPat[p.記号] || '') + (x.noH && x.noH[p.記号] ? '<span class="no-h">保育士<br>不在</span>' : ''), 'foot-pat' + (i === 0 ? ' foot-top' : '') + (mainSyms.has(String(p.記号)) ? ' foot-main' : '')));
   frow('必要数（最大）', (day, x) => x.open && x.peakNeed ? x.peakNeed : '');
   frow('最小の余裕', (day, x) => x.open && x.minSlack != null ? `<span class="${x.minSlack < 0 ? 'bad' : x.minSlack === 0 ? 'tight' : ''}">${x.minSlack}</span>` : '');
   frow('判定', (day, x) => {
@@ -843,6 +844,17 @@ async function saveCondForm() {
 }
 
 // ルールメモ（自由記述）をシフト表の上に出す
+function mainSymKey() { return 'shift_mainsyms_' + S.garden; }
+function mainSymList(rr) {
+  try { const v = JSON.parse(localStorage.getItem(mainSymKey()) || 'null'); if (Array.isArray(v)) return v.map(String); } catch (e) {}
+  return [String(rr.早番.番), String(rr.遅番.平日)].concat((rr.番の組み方 || []).filter(x => x.曜日 !== '土曜' && (Number(x.優先) || 1) === 1).map(x => String(x.番)));
+}
+function toggleMainSym(sym) {
+  const l = mainSymList(ShiftRules.mergeRules(SH.data.rules || {}));
+  const i = l.indexOf(String(sym)); i < 0 ? l.push(String(sym)) : l.splice(i, 1);
+  localStorage.setItem(mainSymKey(), JSON.stringify(l));
+  render();
+}
 // ---------- 表と表の間の空白の行・シフト時間表（番の時間と記号の意味） ----------
 function spacerRow(n) { return `<tr class="sp-row"><td colspan="${n}"></td></tr>`; }
 const KIND_LABEL = { 公休: '休み', 希望休: '休み希望', 有給: '有給', 半休: '半休', 特別休暇: '夏季休暇' };
