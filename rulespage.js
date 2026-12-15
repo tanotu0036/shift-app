@@ -273,7 +273,7 @@ function comboHTML(pats) {
   };
   return `<div class="rp-card"><h4><i class="ti ti-stack-2"></i>番の組み方（早番・遅番以外）と休みの前後</h4>
     <div class="combo-cols">${col('平日')}${col('土曜')}</div>
-    <label class="rp-check" style="margin-top:10px"><input type="checkbox" ${r.組み方を優先 ? 'checked' : ''} onchange="rpSet('組み方を優先', this.checked, true)"><b>番の組み方を、配置基準より優先する</b> <span class="muted">（オン：組み方どおりに入れ、配置基準が足りない日はそのまま残す。あとで手で直す）</span></label>
+    <label class="rp-check" style="margin-top:10px"><input type="checkbox" ${r.組み方を優先 ? 'checked' : ''} onchange="rpSet('組み方を優先', this.checked, true)"><b>番の組み方を、配置基準より優先する</b> <span class="muted">（オン：組み方どおりに入れ、配置基準が足りない日はそのまま残す。あとで手で直す。配置に数えない${esc((r.組み方に入れる加算 || []).join("・"))}の人も、組み方の人数に入れる）</span></label>
     <div class="note" style="margin-top:8px">自動作成では、早番・遅番を入れたあと、残りの出勤者を<b>第1優先から順に</b>入れます。出勤できる人が少ない日は、優先の低い番から入らなくなります。決めた人数より多く出勤している人は、足りない時間帯を見てアプリが番を選びます。配置基準が満たせないときだけ、組み方を変えることがあります（上のチェックがオンなら変えません）。<br>
       「休みの前後」は「できれば」の設定です。休みは開園日の「×・休・有・夏季」だけで、日曜・祝日（休園日）の前後は数えません。配置基準が満たせなくなる日は、その日だけ使わずに組みます。土曜の欄は、その日が土曜のときに使います（例：土曜が休みの前日なら土曜の設定）。</div>${builtinHTML('番の組み方')}</div>`;
 }

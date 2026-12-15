@@ -35,7 +35,8 @@ const ShiftRules = (() => {
     同じクラスで同じ番を避ける: true,
     合同クラス: [],             // 合同で過ごすクラスの組み合わせ（例：[['1歳児','2歳児']]）。同じクラスとして扱う   // 同じ担当クラスの人どうしが、同じ日に同じ番にならないように（できるだけ）       // その日の遅番（平日8番など）のほかに、遅番の印がある番（7番など）を自動で入れない
     番の組み方: [],
-    組み方を優先: false,       // true：番の組み方で入れた番は、配置基準が足りなくても入れ替えない（あとで手で直す）            // 早番・遅番以外の番を、優先順に何人ずつ入れるか [{番, 人数, 優先, 曜日:'毎日'|'平日'|'土曜'}]
+    組み方を優先: false,
+    組み方に入れる加算: ['保育補助者雇上強化加算', '病児保育加算（体調不良児対応型）'],   // 組み方を優先のとき、配置に数えないこの加算の人も、番の組み方の人数に入れる       // true：番の組み方で入れた番は、配置基準が足りなくても入れ替えない（あとで手で直す）            // 早番・遅番以外の番を、優先順に何人ずつ入れるか [{番, 人数, 優先, 曜日:'毎日'|'平日'|'土曜'}]
     休みの前後: { 平日: { 前日早く: false, 翌日遅く: false }, 土曜: { 前日早く: false, 翌日遅く: false } },   // 休みの前日は早い番、休みの次の日は遅い番（平日・土曜別）
     // 児童育成協会（企業主導型保育事業）の加算のうち、職員ごとに印をつけるもの。園で使う加算に合わせて、ルール画面で足したり消したりできる
     //  加算に入る職員は、配置基準の人数に数えない
@@ -941,6 +942,9 @@ const ShiftRules = (() => {
     const maxEnd = workPats.length ? Math.max(...workPats.map(i => i.end)) : 0;
     const prefCost = (st, info, day) => (preOff(st, day) ? (info.start - minStart) / 60 : 0) + (postOff(st, day) ? (maxEnd - info.end) / 60 : 0);
     // 番の組み方（優先順）
+    // 番の組み方に入れる人：配置に数える人。「組み方を優先」のときは、決めた加算の人（配置に数えない）も入れる
+    const comboAdd = rules.組み方を優先 ? (rules.組み方に入れる加算 || []) : [];
+    const comboable = st => !!category(st) || (!st.数えない && comboAdd.length > 0 && ((((ctx.conds || {})[st.id] || {}).加算) || []).some(k => comboAdd.includes(k)));
     const comboFor = day => (rules.番の組み方 || [])
       .map((x, i) => Object.assign({ i }, x))
       .filter(x => x.番 && patMap[x.番] && Number(x.人数) > 0 && (!x.曜日 || x.曜日 === '毎日' || (x.曜日 === '土曜') === !!day.sat))
@@ -1074,10 +1078,10 @@ const ShiftRules = (() => {
       comboFor(day).forEach(x => {
         const p = patMap[x.番];
         comboSum[x.番] = (comboSum[x.番] || 0) + Number(x.人数);
-        let need = comboSum[x.番] - staff.filter(st => category(st) && (out[st.id][day.ds] || {}).記号 === x.番).length;   // 配置に数えない人（事務室など）の番は数えない
+        let need = comboSum[x.番] - staff.filter(st => comboable(st) && (out[st.id][day.ds] || {}).記号 === x.番).length;   // 配置に数えない人（事務室など）の番は数えない
         const info = cellInfo({ 記号: x.番 }, patMap);
         while (need > 0) {
-          const cand = free.filter(st => category(st) && okFor(st, p, day));
+          const cand = free.filter(st => comboable(st) && okFor(st, p, day));
           if (!cand.length) break;
           const cost = st => prefCost(st, info, day) * 3 + sameCls(st, x.番, day) * 2 + cc(st, x.番, day) * 2 + (cnt[st.id].pat[x.番] || 0) * 0.5 + (category(st) === 'H' ? 0 : 0.1);
           cand.sort((a, b) => cost(a) - cost(b));
