@@ -31,7 +31,8 @@ const ShiftRules = (() => {
     自動作成しないクラス: ['給食室', '園長'],      // このクラスの職員のシフトは自動作成しない（入っているセルはそのまま）
     使わない番: [],            // 自動作成で入れない番（個人条件の「入れる番」で選んだ人は別）
     遅番の翌日早番NG: true,     // 遅番の次の日に早番を入れない
-    ほかの遅番なし: true,       // その日の遅番（平日8番など）のほかに、遅番の印がある番（7番など）を自動で入れない
+    ほかの遅番なし: true,
+    同じクラスで同じ番を避ける: true,   // 同じ担当クラスの人どうしが、同じ日に同じ番にならないように（できるだけ）       // その日の遅番（平日8番など）のほかに、遅番の印がある番（7番など）を自動で入れない
     番の組み方: [],            // 早番・遅番以外の番を、優先順に何人ずつ入れるか [{番, 人数, 優先, 曜日:'毎日'|'平日'|'土曜'}]
     休みの前後: { 平日: { 前日早く: false, 翌日遅く: false }, 土曜: { 前日早く: false, 翌日遅く: false } },   // 休みの前日は早い番、休みの次の日は遅い番（平日・土曜別）
     // 児童育成協会（企業主導型保育事業）の加算のうち、職員ごとに印をつけるもの。園で使う加算に合わせて、ルール画面で足したり消したりできる
@@ -825,6 +826,13 @@ const ShiftRules = (() => {
       const req = (rq[st.id] || {})[day.ds];
       return fitsTimeReq(cellInfo({ 記号: p.記号 }, patMap), req);
     };
+    // 同じ担当クラスで、その日すでに同じ番の人数（数えない人・クラスなしは見ない）
+    const sameClsOn = rules.同じクラスで同じ番を避ける !== false;
+    const clsKey = st => String(st.担当クラス || '').trim();
+    const sameCls = (st, sym, day) => {
+      if (!sameClsOn || st.数えない || !clsKey(st)) return 0;
+      return staff.filter(o => o.id !== st.id && !o.数えない && clsKey(o) === clsKey(st) && (out[o.id][day.ds] || {}).記号 === sym).length;
+    };
     const eInfo = patMap[earlySym] ? cellInfo({ 記号: earlySym }, patMap) : null;
     // 休みの前日・次の日（設定がオンのときだけ）
     const ba = rules.休みの前後 || {};
@@ -889,6 +897,7 @@ const ShiftRules = (() => {
       }
       dayRuleProblems(rules, day, ws, counts, id => offLike(kindAt(id, day.ds))).forEach(p => { b += p.level === 'error' ? 100 : 3; });
       ws.forEach(w => { b += prefCost(w.st, w.info, day) * 0.3; });   // 休みの前後の番（できれば）
+      if (sameClsOn) ws.forEach((w, i) => ws.slice(i + 1).forEach(v => { if (!w.st.数えない && !v.st.数えない && clsKey(w.st) && clsKey(w.st) === clsKey(v.st) && w.info.pat && v.info.pat && w.info.pat.記号 === v.info.pat.記号) b += 2; }));   // 同じクラスで同じ番（できれば）
       if (withBreaks && rules.休憩を判定する && b < 50) b += planBreaks(rules, ws, counts).failed.length * 100;
       return b;
     }
@@ -954,7 +963,7 @@ const ShiftRules = (() => {
           if (!cand.length) break;
           // 早番は休みの前日の人を先に・休みの次の日の人を後に（遅番は逆）
           const pref = st => key === 'early' ? (preOff(st, day) ? 0 : postOff(st, day) ? 2 : 1) : (postOff(st, day) ? 0 : preOff(st, day) ? 2 : 1);
-          cand.sort((a, b) => pref(a) - pref(b) || cnt[a.id][key] - cnt[b.id][key] || (cnt[a.id].pat[sym] || 0) - (cnt[b.id].pat[sym] || 0));
+          cand.sort((a, b) => pref(a) - pref(b) || sameCls(a, sym, day) - sameCls(b, sym, day) || cnt[a.id][key] - cnt[b.id][key] || (cnt[a.id].pat[sym] || 0) - (cnt[b.id].pat[sym] || 0));
           const st = cand[0];
           assign(st, p); if (category(st) === 'H') hasH = true; need--;
         }
@@ -970,7 +979,7 @@ const ShiftRules = (() => {
         while (need > 0) {
           const cand = free.filter(st => category(st) && okFor(st, p, day));
           if (!cand.length) break;
-          const cost = st => prefCost(st, info, day) * 3 + (cnt[st.id].pat[x.番] || 0) * 0.5 + (category(st) === 'H' ? 0 : 0.1);
+          const cost = st => prefCost(st, info, day) * 3 + sameCls(st, x.番, day) * 2 + (cnt[st.id].pat[x.番] || 0) * 0.5 + (category(st) === 'H' ? 0 : 0.1);
           cand.sort((a, b) => cost(a) - cost(b));
           const st = cand[0];
           assign(st, p); mids.push(st); comboIds.add(st.id); need--;
@@ -995,6 +1004,7 @@ const ShiftRules = (() => {
           });
           sc -= (cnt[st.id].pat[p.記号] || 0) * 0.3;
           sc -= prefCost(st, info, day) * 1.5;
+          sc -= sameCls(st, p.記号, day) * 3;   // 同じクラスの人と同じ番は避ける
           if (!best || sc > best.sc) best = { p, sc };
         });
         assign(st, best.p);
