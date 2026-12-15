@@ -27,7 +27,7 @@ const ShiftRules = (() => {
     休憩: { 対象時間: 6, 長さ: 60, 除外: 60 },
     休憩を判定する: false,      // 休憩で抜ける時間も配置基準を満たすかを、判定・自動作成に入れるか（初期値は入れない）
     連勤上限: 5,
-    数えないクラス: ['給食室', '事務室', '園長'],   // このクラスの職員は、配置基準・番の人数・出勤人数に数えない（「園長」は職種が園長の職員）
+    数えないクラス: ['給食室', '事務室', '園長'],   // このクラスの職員は、配置基準・番の人数・出勤人数・休みの人数に数えない（「園長」は職種が園長の職員）
     自動作成しないクラス: ['給食室', '園長'],      // このクラスの職員のシフトは自動作成しない（入っているセルはそのまま）
     使わない番: [],            // 自動作成で入れない番（個人条件の「入れる番」で選んだ人は別）
     遅番の翌日早番NG: true,     // 遅番の次の日に早番を入れない
@@ -581,7 +581,7 @@ const ShiftRules = (() => {
         const info = cellInfo((sh[st.id] || {})[day.ds], patMap);
         const cls = st.担当クラス || '';
         if (info.kind === 'work') {
-          res.workers++;   // 出勤人数：数えない職員（給食室・事務室・園長など）も入れる
+          if (!st.数えない) res.workers++;   // 出勤人数：数えない職員（給食室・事務室・園長など）は入れない
           if (category(st)) res.placed++;   // 配置人数：配置基準に数える人（保育士・みなし・支援員）
           if (!st.数えない) {
             if (info.pat) res.perPat[info.pat.記号] = (res.perPat[info.pat.記号] || 0) + 1;
@@ -589,7 +589,7 @@ const ShiftRules = (() => {
           }
           if (cls) res.classWork[cls] = (res.classWork[cls] || 0) + 1;
         } else if (info.kind !== 'empty') {
-          res.offCount++;
+          if (!st.数えない) res.offCount++;   // 休みの人数も、数えない職員は入れない
           if (cls) res.classOff[cls] = (res.classOff[cls] || 0) + 1;
         }
       });
