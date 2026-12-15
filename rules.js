@@ -601,14 +601,15 @@ const ShiftRules = (() => {
       // 早番
       const early = workers.filter(w => w.info.pat && w.info.pat.記号 === String(rules.早番.番));
       if (early.length < Number(rules.早番.人数)) add('error', `早番（${rules.早番.番}番）が${early.length}名です（必要${rules.早番.人数}名）`);
-      if (early.length && !early.some(w => w.cat === 'H')) add('error', '早番に保育士がいません（保不在）');
+      res.noH = {};   // 保育士がいない早番・最終の番の記号（表の下の番ごとの人数の欄に「保育士不在」と出す）
+      if (early.length && !early.some(w => w.cat === 'H')) { add('error', '早番に保育士がいません（保不在）'); res.noH[String(rules.早番.番)] = true; }
       // 最終の番
       if (workers.length) {
         const maxEnd = Math.max(...workers.map(w => w.info.end));
         const last = workers.filter(w => w.info.end === maxEnd);
         const lname = last[0].info.pat ? last[0].info.pat.記号 + '番' : fromMin(maxEnd) + 'まで';
         if (last.length < Number(rules.遅番.人数)) add('error', `最終の番（${lname}）が${last.length}名です（必要${rules.遅番.人数}名）`);
-        if (!last.some(w => w.cat === 'H')) add('error', `最終の番（${lname}）に保育士がいません（保不在）`);
+        if (!last.some(w => w.cat === 'H')) { add('error', `最終の番（${lname}）に保育士がいません（保不在）`); last.forEach(w => { if (w.info.pat) res.noH[w.info.pat.記号] = true; }); }
       }
 
       // 30分ごとの配置
