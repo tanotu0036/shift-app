@@ -176,12 +176,15 @@ function personalHTML(pats) {
     const fx = c.固定休.filter(d => d !== 6);
     const memo = (c.メモ || '').trim();
     const dash = '<span class="muted">—</span>';
+    const wdr = (((typeof RP !== 'undefined' && RP.r) || S.boot.rules || {}).細かいルール || []).filter(r => r.種類 === '曜日の番' && !r.無効 && (r.職員 || []).includes(st.id) && (r.曜日 || []).length)
+      .map(r => `${r.曜日.slice().sort().map(d => WDs[d]).join('')}→${r.番}${r.レベル === '必須' ? '' : '<span class="muted">(できれば)</span>'}`);
     return `<tr>
       <td class="pc-name"><b>${esc(st.職員名)}</b><div class="muted">${esc([staffPlaceText(st), st.雇用形態].filter(Boolean).join('・'))}</div></td>
       <td><select class="input" onchange="rpCondRun(${i},this.value)">${condRunOptions(c)}</select></td>
       <td><select class="input" onchange="rpCondSat(${i},this.value)">${condSatOptions(c)}</select></td>
       <td class="pc-memo" title="${esc((c.加算 || []).join('、'))}">${(c.加算 || []).length ? esc(c.加算.join('・')) : dash}</td>
       <td>${c.入れる番.length ? esc(c.入れる番.join('・')) : '<span class="muted">すべて</span>'}</td>
+      <td class="pc-wdr">${wdr.length ? wdr.join('<br>') : dash}</td>
       <td>${fx.length ? fx.map(d => WDs[d]).join('・') : dash}</td>
       <td>${c.公休数 !== undefined && c.公休数 !== '' ? esc(c.公休数) + '日' : dash}</td>
       <td>${c.月時間下限 || c.月時間上限 ? `${c.月時間下限 ? esc(c.月時間下限) + 'h〜' : '〜'}${c.月時間上限 ? esc(c.月時間上限) + 'h' : ''}` : dash}</td>
@@ -190,9 +193,9 @@ function personalHTML(pats) {
       <td><button class="btn btn-ghost btn-sm" onclick="openCondSheet('${esc(st.id)}')"><i class="ti ti-pencil"></i>くわしく</button></td></tr>`;
   }).join('');
   return `<div class="rp-card"><h4><i class="ti ti-users"></i>職員ごとの設定（${staff.length}人）</h4>
-    <div class="note" style="margin-bottom:8px">「連勤」「土曜出勤」はこの表で変えられます（すぐ保存）。入れる番・固定休・時間・給与・この人のルールは「くわしく」から、加算は職員タブの各職員から変えます。</div>
-    <div class="tbl-wrap"><table class="rp-tbl pc-tbl"><thead><tr><th>職員</th><th>連勤</th><th>土曜出勤</th><th>加算</th><th>入れる番</th><th>固定休</th><th>公休数</th><th>月の労働時間</th><th>給与の上限</th><th>この人のルール</th><th></th></tr></thead>
-    <tbody>${rows || '<tr><td colspan="11" class="muted">職員がいません</td></tr>'}</tbody></table></div></div>`;
+    <div class="note" style="margin-bottom:8px">「連勤」「土曜出勤」はこの表で変えられます（すぐ保存）。入れる番・曜日の番・固定休・時間・給与・この人のルールは「くわしく」から、加算は職員タブの各職員から変えます。</div>
+    <div class="tbl-wrap"><table class="rp-tbl pc-tbl"><thead><tr><th>職員</th><th>連勤</th><th>土曜出勤</th><th>加算</th><th>入れる番</th><th>曜日の番</th><th>固定休</th><th>公休数</th><th>月の労働時間</th><th>給与の上限</th><th>この人のルール</th><th></th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="12" class="muted">職員がいません</td></tr>'}</tbody></table></div></div>`;
 }
 async function rpCondSave(i, fn) {
   const st = (S.boot.staff || [])[i]; if (!st) return;
