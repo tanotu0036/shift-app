@@ -1074,7 +1074,7 @@ const ShiftRules = (() => {
       comboFor(day).forEach(x => {
         const p = patMap[x.番];
         comboSum[x.番] = (comboSum[x.番] || 0) + Number(x.人数);
-        let need = comboSum[x.番] - staff.filter(st => (out[st.id][day.ds] || {}).記号 === x.番).length;
+        let need = comboSum[x.番] - staff.filter(st => category(st) && (out[st.id][day.ds] || {}).記号 === x.番).length;   // 配置に数えない人（事務室など）の番は数えない
         const info = cellInfo({ 記号: x.番 }, patMap);
         while (need > 0) {
           const cand = free.filter(st => category(st) && okFor(st, p, day));
