@@ -34,7 +34,8 @@ const ShiftRules = (() => {
     ほかの遅番なし: true,
     同じクラスで同じ番を避ける: true,
     合同クラス: [],             // 合同で過ごすクラスの組み合わせ（例：[['1歳児','2歳児']]）。同じクラスとして扱う   // 同じ担当クラスの人どうしが、同じ日に同じ番にならないように（できるだけ）       // その日の遅番（平日8番など）のほかに、遅番の印がある番（7番など）を自動で入れない
-    番の組み方: [],            // 早番・遅番以外の番を、優先順に何人ずつ入れるか [{番, 人数, 優先, 曜日:'毎日'|'平日'|'土曜'}]
+    番の組み方: [],
+    組み方を優先: false,       // true：番の組み方で入れた番は、配置基準が足りなくても入れ替えない（あとで手で直す）            // 早番・遅番以外の番を、優先順に何人ずつ入れるか [{番, 人数, 優先, 曜日:'毎日'|'平日'|'土曜'}]
     休みの前後: { 平日: { 前日早く: false, 翌日遅く: false }, 土曜: { 前日早く: false, 翌日遅く: false } },   // 休みの前日は早い番、休みの次の日は遅い番（平日・土曜別）
     // 児童育成協会（企業主導型保育事業）の加算のうち、職員ごとに印をつけるもの。園で使う加算に合わせて、ルール画面で足したり消したりできる
     //  加算に入る職員は、配置基準の人数に数えない
@@ -1069,9 +1070,11 @@ const ShiftRules = (() => {
       fillShift(lateSym, 'late');
       const mids = [], comboIds = new Set();
       // 番の組み方：優先順に、決めた人数を入れる（人が足りなければ優先の低いものから入らない）
+      const comboSum = {};   // 同じ番が何回出てきても足し算する（第1優先 3番1人＋第3優先 3番1人＝3番2人）
       comboFor(day).forEach(x => {
         const p = patMap[x.番];
-        let need = Number(x.人数) - staff.filter(st => (out[st.id][day.ds] || {}).記号 === x.番).length;
+        comboSum[x.番] = (comboSum[x.番] || 0) + Number(x.人数);
+        let need = comboSum[x.番] - staff.filter(st => (out[st.id][day.ds] || {}).記号 === x.番).length;
         const info = cellInfo({ 記号: x.番 }, patMap);
         while (need > 0) {
           const cand = free.filter(st => category(st) && okFor(st, p, day));
@@ -1115,6 +1118,7 @@ const ShiftRules = (() => {
       for (let iter = 0; iter < 30 && cur > -1e9; iter++) {
         let best = null;
         mids.forEach(st => {
+          if (rules.組み方を優先 && comboIds.has(st.id)) return;   // 「番の組み方を配置基準より優先」：組み方で入れた人は動かさない
           const from = out[st.id][day.ds].記号;
           const ms = middleSet(st, day);
           ms.all.forEach(p => {
