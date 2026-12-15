@@ -847,7 +847,9 @@ async function saveCondForm() {
 function mainSymKey() { return 'shift_mainsyms_' + S.garden; }
 function mainSymList(rr) {
   try { const v = JSON.parse(localStorage.getItem(mainSymKey()) || 'null'); if (Array.isArray(v)) return v.map(String); } catch (e) {}
-  return [String(rr.早番.番), String(rr.遅番.平日)].concat((rr.番の組み方 || []).filter(x => x.曜日 !== '土曜' && (Number(x.優先) || 1) === 1).map(x => String(x.番)));
+  // ルール画面と同じルール（S.boot.rules）も見る
+  const combos = (rr.番の組み方 || []).concat(ShiftRules.mergeRules((S.boot || {}).rules || {}).番の組み方 || []);
+  return [String(rr.早番.番), String(rr.遅番.平日)].concat(combos.filter(x => x.曜日 !== '土曜' && (Number(x.優先) || 1) === 1).map(x => String(x.番)));
 }
 function toggleMainSym(sym) {
   const l = mainSymList(ShiftRules.mergeRules(SH.data.rules || {}));
