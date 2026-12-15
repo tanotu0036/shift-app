@@ -174,7 +174,7 @@ function shiftHTML() {
 
   return `<div class="section"><div class="chips">${chips}</div></div>
     ${toolbar}${issues}${ruleMemoHTML()}
-    <div class="muted sh-help">マスを押して番を選びます。<b>まとめて入力</b>：ドラッグかShift＋クリックで範囲を選んでから記号を押す。<span class="pc-only"><b>キーボード</b>：1〜9・k=休・x=×・y=有・h=半をそのまま打つ（「1」「h」で1半、「h」「5」で半5）。矢印・Enter・Tabで移動、Deleteで消す、Ctrl+Zで元に戻す、Ctrl+C／Ctrl+VでExcelとコピー・貼り付け。</span><span class="req-dot"></span>は希望のある日。日付を押すと30分ごとの配置を確認できます。</div>
+    <div class="muted sh-help">マスを押して番を選びます。<b>まとめて入力</b>：ドラッグかShift＋クリックで範囲を選んでから記号を押す。<span class="pc-only"><b>キーボード</b>：1〜9・k=休・x=×・y=有・h=半をそのまま打つ（「1」「h」で1半、「h」「5」で半5）。矢印・Enter・Tabで移動、Deleteで消す、Ctrl+Zで元に戻す、Ctrl+C／Ctrl+VでExcelとコピー・貼り付け。</span><span class="req-dot"></span>は希望のある日。日付を押すと30分ごとの配置を確認できます。表の下の「1番」「3番」などの名前を押すと、その行に色を付けたり消したりできます。</div>
     ${shiftTableHTML()}
     ${commentsHTML()}
     <div style="height:${SH.sel ? 220 : 20}px"></div>
