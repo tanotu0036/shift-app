@@ -41,6 +41,7 @@ function rpDirty() {
   RP.dirty = true;
   const b = document.getElementById('rpSave');
   if (b) { b.className = 'btn btn-primary'; b.innerHTML = '<i class="ti ti-device-floppy"></i>保存する'; }
+  document.querySelectorAll('.cr-save .btn').forEach(x => { x.className = 'btn btn-primary btn-sm'; x.disabled = false; x.innerHTML = '<i class="ti ti-device-floppy"></i>保存する'; });
 }
 async function rpSave() {
   const b = document.getElementById('rpSave'); if (b) b.disabled = true;
@@ -662,6 +663,8 @@ function customRulesHTML() {
   return `<div class="rp-card"><h4><i class="ti ti-list-check"></i>細かいルール（自動でチェック・自動作成に反映）</h4>
     ${rows || '<div class="empty" style="padding:14px">まだありません。下のボタンから追加してください。</div>'}
     <div class="cr-add">${RULE_TYPES.map(t => `<button class="btn btn-ghost btn-sm" onclick="rpAddRule('${t}')" title="${esc(add[t])}"><i class="ti ti-plus"></i>${t}<span class="muted" style="font-weight:400">　${esc(add[t])}</span></button>`).join('')}</div>
+    <div class="cr-save"><span class="muted">① 上のボタンで種類を追加 → ② 人・曜日・番などを選ぶ → ③「保存する」で登録（次の自動作成から使われます）</span>
+      <button class="btn ${RP.dirty ? 'btn-primary' : 'btn-ghost'} btn-sm" onclick="rpSave()" ${RP.dirty ? '' : 'disabled'}><i class="ti ti-device-floppy"></i>${RP.dirty ? '保存する' : '保存済み'}</button></div>
   </div>`;
 }
 function rpAddRule(kind) {
