@@ -143,7 +143,7 @@ function loginBack() {
 
 async function doLogin() {
   const pin = ($('#pin') || {}).value || '';
-  if (!/^\d{4,8}$/.test(pin)) { S.login.error = 'PINは4〜8桁の数字です'; render(); return; }
+  if (!/^\d{4,8}$/.test(pin)) { S.login.error = 'パスワードは4〜8桁の数字です'; render(); return; }
   S.login.busy = true; S.login.error = ''; render();
   try {
     const res = await AuthAPI.login(S.login.staff.id, pin);
@@ -153,6 +153,8 @@ async function doLogin() {
     S.login = { list: S.login.list, garden: '', staff: null, pin: '', busy: false, error: '' };
     S.navInit = false;
     await loadBoot();
+    // 初期のパスワード（0000）のままなら、変更をすすめる（ログインのたびに出る）
+    if (pin === FIRST_PASSWORD) { S.sheet = { type: 'pin', first: true }; render(); }
   } catch (e) {
     S.login.busy = false; S.login.error = e.message; render();
   }
@@ -265,7 +267,7 @@ function navHTML() {
 // ---------- ログイン画面 ----------
 function loginHTML() {
   const L = S.login;
-  const mock = USE_MOCK ? `<div class="alert alert-info"><i class="ti ti-flask"></i><div>テストモードです（データはこの端末の中だけ）。<br>たの津「テスト管理者」PIN 1111 ／「職員A」PIN 2222</div></div>` : '';
+  const mock = USE_MOCK ? `<div class="alert alert-info"><i class="ti ti-flask"></i><div>テストモードです（データはこの端末の中だけ）。<br>たの津「テスト管理者」パスワード 1111 ／「職員A」パスワード 2222</div></div>` : '';
   let inner;
   if (!L.list) {
     inner = L.error ? `<div class="alert alert-err"><i class="ti ti-alert-circle"></i>${esc(L.error)}</div>` : `<div class="loading"><i class="ti ti-loader-2"></i>読み込み中…</div>`;
@@ -282,12 +284,12 @@ function loginHTML() {
     inner = `<button class="btn btn-ghost btn-sm" onclick="loginBack()"><i class="ti ti-chevron-left"></i>${esc(L.garden)}</button>
       <div class="card card-pad" style="margin:14px 0 0">
         <div style="font-size:16px;font-weight:700;margin-bottom:12px">${esc(L.staff.職員名)} さん</div>
-        <div class="field"><label>PIN（4〜8桁の数字）</label>
+        <div class="field"><label>パスワード（4〜8桁の数字）</label>
           <input id="pin" class="input pin-input" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8"
             onkeydown="if(event.key==='Enter')doLogin()"></div>
         ${L.error ? `<div class="alert alert-err" style="margin:0 0 10px"><i class="ti ti-alert-circle"></i>${esc(L.error)}</div>` : ''}
         <button class="btn btn-primary btn-block" onclick="doLogin()" ${L.busy ? 'disabled' : ''}>${L.busy ? 'ログイン中…' : 'ログイン'}</button>
-        <div class="muted" style="margin-top:10px">PINを忘れたときは、主任・園長にリセットしてもらってください。</div>
+        <div class="muted" style="margin-top:10px">パスワードを忘れたときは、主任・園長にリセットしてもらってください。</div>
       </div>`;
   }
   return `<div class="main"><div class="login-wrap page-narrow">
@@ -863,16 +865,16 @@ function activeStaff(list, conds) { return (list || []).filter(s => !onLeave(s.i
 async function bulkInitPin() {
   const targets = (S.boot.staff || []).filter(s => !s.PIN設定済み);
   if (!targets.length) return;
-  const pin = prompt(`PIN未設定の ${targets.length} 人に、同じ初期PIN（4〜8桁の数字）を設定します。\n先生たちには「初めはこのPINでログインして、右上の「色・設定」→「PINを変更する」で自分のPINに変えてください」と伝えてください。`, '0000');
+  const pin = prompt(`パスワード未設定の ${targets.length} 人に、同じ初期パスワード（4〜8桁の数字）を設定します。\n先生たちには「初めはこのパスワードでログインして、右上の「色・設定」→「パスワードを変更する」で自分のパスワードに変えてください」と伝えてください。`, '0000');
   if (pin == null) return;
-  if (!/^\d{4,8}$/.test(pin.trim())) { toast('PINは4〜8桁の数字にしてください'); return; }
+  if (!/^\d{4,8}$/.test(pin.trim())) { toast('パスワードは4〜8桁の数字にしてください'); return; }
   let ok = 0; const ng = [];
   for (const s of targets) {
     try { await StaffAPI.resetPin(s.id, pin.trim()); ok++; toast(`設定中… ${ok}/${targets.length}`); }
     catch (e) { ng.push(s.職員名); }
   }
   await loadBoot();
-  toast(ng.length ? `${ok}人に設定しました（できなかった人：${ng.join('、')}）` : `${ok}人に初期PINを設定しました`);
+  toast(ng.length ? `${ok}人に設定しました（できなかった人：${ng.join('、')}）` : `${ok}人に初期パスワードを設定しました`);
 }
 function staffHTML() {
   if (Array.isArray(S.staffOrder)) return staffOrderHTML();
@@ -888,7 +890,7 @@ function staffHTML() {
       <div class="row-main"><div class="row-title">${esc(s.職員名)} ${s.権限 !== '職員' ? `<span class="badge b-role">${esc(s.権限)}</span>` : ''}</div>
       <div class="row-sub">${esc([s.職種名, staffPlaceText(s), s.担当クラス, s.雇用形態].filter(Boolean).join('・'))}</div>
       ${condSummary(s.id) ? `<div class="row-sub" style="color:var(--bl)"><i class="ti ti-list-check"></i> ${esc(condSummary(s.id))}</div>` : ''}</div>
-      ${onLeave(s.id) ? '<span class="badge b-leave">休職中</span>' : ''}${s.PIN設定済み ? '' : '<span class="badge b-open">PIN未設定</span>'}
+      ${onLeave(s.id) ? '<span class="badge b-leave">休職中</span>' : ''}${s.PIN設定済み ? '' : '<span class="badge b-open">パスワード未設定</span>'}
       <i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`).join('');
   return `<div class="page-narrow">
     <div class="section" style="display:flex;justify-content:space-between;align-items:center">
@@ -901,8 +903,8 @@ function staffHTML() {
         <button class="btn btn-ghost btn-sm" onclick="openStaffCSV()"><i class="ti ti-file-import"></i>CSVから取り込む</button>
         <button class="btn btn-primary btn-sm" onclick="openStaffSheet('')"><i class="ti ti-plus"></i>追加</button></div>`}</div>
     ${sel ? '<div class="note" style="padding:0 14px 6px">削除する職員をクリックして選んでください。自分と管理者は削除できません。</div>' : ''}
-    ${!sel && noPin.length ? `<div class="alert alert-warn"><i class="ti ti-key"></i><div style="flex:1">PINが未設定の職員が<b>${noPin.length}人</b>います。このままではログインできません。
-      <div style="margin-top:6px"><button class="btn btn-primary btn-sm" onclick="bulkInitPin()"><i class="ti ti-key"></i>初期PINをまとめて設定</button></div></div></div>` : ''}
+    ${!sel && noPin.length ? `<div class="alert alert-warn"><i class="ti ti-key"></i><div style="flex:1">パスワードが未設定の職員が<b>${noPin.length}人</b>います。このままではログインできません。
+      <div style="margin-top:6px"><button class="btn btn-primary btn-sm" onclick="bulkInitPin()"><i class="ti ti-key"></i>初期パスワードをまとめて設定</button></div></div></div>` : ''}
     <div class="card">${rows || '<div class="empty">まだ登録されていません</div>'}</div>
     <div class="note" style="padding:0 14px">並び順は、シフト表・希望の提出状況と「Excel用にコピー」の行の順番になります。勤務表の行の順番と合わせてください。</div>
   </div>`;
@@ -1084,7 +1086,7 @@ function staffCSVHTML() {
   return head + `
     <div class="rp-inline" style="margin-bottom:8px"><b>${rows.length}人</b><span>（新しい人 ${rows.filter(r => !r.dup).length}人・登録済み ${rows.filter(r => r.dup).length}人）</span><span class="muted">${esc(sh.files.join('、'))}</span><span class="sh-spacer"></span>
       <button class="btn btn-ghost btn-sm" onclick="S.sheet.rows=null;render()">読み直す</button></div>
-    <div class="note" style="margin-bottom:8px">職種はCSVの役職などから推測しています（クラス担任・統括・初任者などは保育士）。配置基準での数え方は職種から自動で決まります（保育補助・調理などは数えません）。加算に入る人は「加算」の列で選んでください（配置に数えなくなります。2つ以上ある人は、登録後に職員の編集画面で足せます）。違うところは直してください。すでに登録されている名前はチェックを外しています。権限は「職員」、PINは未設定で登録されます（あとで職員ごとに設定）。</div>
+    <div class="note" style="margin-bottom:8px">職種はCSVの役職などから推測しています（クラス担任・統括・初任者などは保育士）。配置基準での数え方は職種から自動で決まります（保育補助・調理などは数えません）。加算に入る人は「加算」の列で選んでください（配置に数えなくなります。2つ以上ある人は、登録後に職員の編集画面で足せます）。違うところは直してください。すでに登録されている名前はチェックを外しています。権限は「職員」、パスワードは未設定で登録されます（あとで職員ごとに設定）。</div>
     <div class="tbl-wrap" style="max-height:52vh"><table class="rp-tbl sc-tbl"><thead><tr><th></th><th>職員名</th><th>職種</th><th>担当クラス</th><th>加算</th><th>雇用形態</th></tr></thead><tbody>${body}</tbody></table></div>
     <button class="btn btn-green btn-block" style="margin-top:12px" id="scSave" onclick="staffCSVSave()" ${n ? '' : 'disabled'}><i class="ti ti-check"></i>${n}人を登録する</button>`;
 }
@@ -1168,12 +1170,12 @@ function staffSheetHTML() {
       <div class="field"><label>権限</label>${isSelf ? `<input class="input" value="${esc(s.権限)}" disabled><input type="hidden" id="f_role" value="${esc(s.権限)}">` : sel('f_role', roles, s.権限)}</div>
       <div class="field"><label>並び順</label><input class="input" id="f_order" type="number" inputmode="numeric" value="${esc(s.並び順)}"></div>
     </div>
-    ${s.id ? '' : `<div class="field"><label>最初のPIN（4〜8桁の数字・あとで本人が変更できます）</label><input class="input" id="f_pin" inputmode="numeric" maxlength="8" placeholder="空欄ならログインできません（あとで設定可）"></div>`}
+    ${s.id ? '' : `<div class="field"><label>最初のパスワード（4〜8桁の数字・あとで本人が変更できます）</label><input class="input" id="f_pin" inputmode="numeric" maxlength="8" placeholder="空欄ならログインできません（あとで設定可）"></div>`}
     <div class="note" style="margin-bottom:12px">配置基準での数え方：保育士は保育士、看護師・准看護師・みなし保育士は同じ時間帯に1名まで保育士とみなして数え（2人目からは数えません）、子育て支援員は保育従事者として数えます。保育補助・栄養士・調理師・調理補助・事務員・園長と、加算に入る職員は数えません。<br>権限：「作成者」は希望一覧・職員・設定を操作できます。</div>
     <button class="btn btn-green btn-block" id="staffSave" onclick="saveStaffForm()"><i class="ti ti-check"></i>保存</button>
     ${s.id ? `<div class="btn-row" style="margin-top:10px">
       <button class="btn btn-ghost" style="flex:1" onclick="openCondSheet('${esc(s.id)}')"><i class="ti ti-list-check"></i>個人条件</button>
-      <button class="btn btn-ghost" style="flex:1" onclick="resetStaffPin()"><i class="ti ti-key"></i>PINを設定・リセット</button>
+      <button class="btn btn-ghost" style="flex:1" onclick="resetStaffPin()"><i class="ti ti-key"></i>パスワードを設定・リセット</button>
       ${isSelf ? '' : `<button class="btn btn-danger" style="flex:1" onclick="deleteStaffForm()"><i class="ti ti-trash"></i>削除</button>`}
     </div>` : ''}`;
 }
@@ -1187,7 +1189,7 @@ async function saveStaffForm() {
   };
   if (!s.id) body.初期PIN = (v('f_pin') || '').trim();
   if (!body.職員名) { toast('職員名を入力してください'); return; }
-  if (body.初期PIN && !/^\d{4,8}$/.test(body.初期PIN)) { toast('PINは4〜8桁の数字にしてください'); return; }
+  if (body.初期PIN && !/^\d{4,8}$/.test(body.初期PIN)) { toast('パスワードは4〜8桁の数字にしてください'); return; }
   $('#staffSave').disabled = true;
   try {
     const res = await StaffAPI.save(body);
@@ -1221,10 +1223,10 @@ function staffKidsHTML() {
 
 async function resetStaffPin() {
   const s = S.sheet.s;
-  const pin = prompt(`${s.職員名} さんの新しいPIN（4〜8桁の数字）を入力してください。\n本人に伝えて、ログイン後に変更してもらってください。`);
+  const pin = prompt(`${s.職員名} さんの新しいパスワード（4〜8桁の数字）を入力してください。\n本人に伝えて、ログイン後に変更してもらってください。`, FIRST_PASSWORD);
   if (pin == null) return;
-  if (!/^\d{4,8}$/.test(pin.trim())) { toast('PINは4〜8桁の数字にしてください'); return; }
-  try { await StaffAPI.resetPin(s.id, pin.trim()); toast('PINを設定しました'); S.sheet = null; await loadBoot(); }
+  if (!/^\d{4,8}$/.test(pin.trim())) { toast('パスワードは4〜8桁の数字にしてください'); return; }
+  try { await StaffAPI.resetPin(s.id, pin.trim()); toast('パスワードを設定しました'); S.sheet = null; await loadBoot(); }
   catch (e) { handleError(e); }
 }
 
@@ -1254,7 +1256,7 @@ function settingsHTML() {
     <div class="section"><div class="section-title"><i class="ti ti-user"></i>自分</div></div>
     <div class="card">
       <div class="row"><div class="row-main"><div class="row-title">${esc(me.職員名)}</div><div class="row-sub">${esc(me.園)}・${esc(me.権限)}</div></div></div>
-      <div class="row tap" onclick="openPinSheet()"><div class="row-main"><div class="row-title">PINを変更する</div></div><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>
+      <div class="row tap" onclick="openPinSheet()"><div class="row-main"><div class="row-title">パスワードを変更する</div></div><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>
       <div class="row"><div class="row-main"><div class="row-title">カレンダーの週の始まり</div><div class="row-sub">この端末だけの設定です</div></div>
         <div class="seg">${[[0, '日曜'], [1, '月曜']].map(([v, l]) => `<button class="chip ${weekStart() === v ? 'on' : ''}" onclick="setWeekStart(${v})">${l}</button>`).join('')}</div></div>
       <div class="row" style="border-bottom:none"><div class="row-main"><div class="row-title">アプリの色</div><div class="row-sub">この端末だけの設定です。いつでも「いつもの色」に戻せます</div></div></div>
@@ -1274,9 +1276,9 @@ function settingsHTML() {
 
       <div class="section"><div class="section-title"><i class="ti ti-shield-lock"></i>権限のちがい</div></div>
       <div class="card role-help">
-        <div class="row"><div class="row-main"><div class="row-title">職員</div><div class="row-sub">希望提出（自分の希望の入力と、確定した自分のシフトを見る）と、設定（PINの変更・週の始まり・アプリの色）だけ使えます。ほかの職員の希望・シフト・個人条件は見られません。</div></div></div>
+        <div class="row"><div class="row-main"><div class="row-title">職員</div><div class="row-sub">希望提出（自分の希望の入力と、確定した自分のシフトを見る）と、設定（パスワードの変更・週の始まり・アプリの色）だけ使えます。ほかの職員の希望・シフト・個人条件は見られません。</div></div></div>
         <div class="row"><div class="row-main"><div class="row-title">作成者</div><div class="row-sub">メニュー（月の設定・希望提出・シフト表・職員・ルール・設定）をすべて使えます。</div></div></div>
-        <div class="row"><div class="row-main"><div class="row-title">管理者</div><div class="row-sub">作成者のできることに加えて、ほかの人を管理者にしたり、管理者のPINをリセットしたり、管理者を削除したりできます。</div></div></div>
+        <div class="row"><div class="row-main"><div class="row-title">管理者</div><div class="row-sub">作成者のできることに加えて、ほかの人を管理者にしたり、管理者のパスワードをリセットしたり、管理者を削除したりできます。</div></div></div>
       </div>
       <div class="note" style="padding:0 14px 4px">権限は、職員タブで各職員を開いて変えられます。</div>`;
 
@@ -1292,21 +1294,25 @@ function settingsHTML() {
 }
 
 // ---------- PIN変更 ----------
+const FIRST_PASSWORD = '0000';   // 初めに配るパスワード。これでログインしたら変更をすすめる
 function openPinSheet() { S.sheet = { type: 'pin' }; render(); }
 function pinSheetHTML() {
-  return `<div class="sheet-h"><h3>PINの変更</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
-    <div class="field"><label>今のPIN</label><input class="input pin-input" id="p_old" type="password" inputmode="numeric" maxlength="8"></div>
-    <div class="field"><label>新しいPIN（4〜8桁の数字）</label><input class="input pin-input" id="p_new" type="password" inputmode="numeric" maxlength="8"></div>
-    <div class="field"><label>新しいPIN（確認）</label><input class="input pin-input" id="p_new2" type="password" inputmode="numeric" maxlength="8"></div>
+  const first = S.sheet.first;
+  return `<div class="sheet-h"><h3>${first ? 'パスワードを変更してください' : 'パスワードの変更'}</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
+    ${first ? `<div class="alert alert-warn"><i class="ti ti-key"></i><div>パスワードが初めの「${FIRST_PASSWORD}」のままです。ほかの人にログインされないように、<b>自分だけのパスワード</b>に変えてください。<br><span class="muted">あとで変えるときは、×で閉じて${isCreator() ? "左のメニューの「設定」" : "右上の「色・設定」"}→「パスワードを変更する」からできます。</span></div></div>` : ''}
+    <div class="field" ${first ? 'style="display:none"' : ''}><label>今のパスワード</label><input class="input pin-input" id="p_old" type="password" inputmode="numeric" maxlength="8" value="${first ? FIRST_PASSWORD : ''}"></div>
+    <div class="field"><label>新しいパスワード（4〜8桁の数字）</label><input class="input pin-input" id="p_new" type="password" inputmode="numeric" maxlength="8"></div>
+    <div class="field"><label>新しいパスワード（確認）</label><input class="input pin-input" id="p_new2" type="password" inputmode="numeric" maxlength="8"></div>
     <div class="note" style="margin-bottom:12px">誕生日や「1234」など、他の人に推測されやすい番号は避けてください。</div>
     <button class="btn btn-green btn-block" id="pinSave" onclick="savePin()"><i class="ti ti-check"></i>変更する</button>`;
 }
 async function savePin() {
   const o = $('#p_old').value, n = $('#p_new').value, n2 = $('#p_new2').value;
-  if (!/^\d{4,8}$/.test(n)) { toast('新しいPINは4〜8桁の数字にしてください'); return; }
-  if (n !== n2) { toast('確認用のPINが一致しません'); return; }
+  if (!/^\d{4,8}$/.test(n)) { toast('新しいパスワードは4〜8桁の数字にしてください'); return; }
+  if (n !== n2) { toast('確認用のパスワードが一致しません'); return; }
+  if (n === FIRST_PASSWORD) { toast(`「${FIRST_PASSWORD}」以外のパスワードにしてください`); return; }
   $('#pinSave').disabled = true;
-  try { await AuthAPI.changePin(o, n); S.sheet = null; toast('PINを変更しました'); render(); }
+  try { await AuthAPI.changePin(o, n); S.sheet = null; toast('パスワードを変更しました'); render(); }
   catch (e) { handleError(e); const b = $('#pinSave'); if (b) b.disabled = false; }
 }
 

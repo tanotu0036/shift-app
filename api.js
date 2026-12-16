@@ -24,7 +24,7 @@ async function apiPost(action, body = {}) {
     data = await res.json();
   }
   if (!data.ok) {
-    const err = new Error(data.error || 'APIエラー');
+    const err = new Error(String(data.error || 'APIエラー').replace(/PIN/g, 'パスワード'));   // サーバーの文言の「PIN」も「パスワード」と出す
     err.code = data.code || '';
     throw err;
   }

@@ -124,16 +124,16 @@
     },
     login(db, p) {
       const s = db.staff.find(x => x.id === p.staffId);
-      if (!s || !s.pin) fail('この職員はまだPINが設定されていません。作成者に連絡してください');
-      if (String(p.pin) !== s.pin) fail('PINがちがいます');
+      if (!s || !s.pin) fail('この職員はまだパスワードが設定されていません。作成者に連絡してください');
+      if (String(p.pin) !== s.pin) fail('パスワードがちがいます');
       const token = id() + id();
       db.sessions[token] = s.id;
       return { token, me: pub(s) };
     },
     logout(db, p, me) { delete db.sessions[p.token]; return true; },
     changePin(db, p, me) {
-      if (String(p.oldPin) !== me.pin) fail('今のPINがちがいます');
-      if (!/^\d{4,8}$/.test(String(p.newPin))) fail('PINは4〜8桁の数字にしてください');
+      if (String(p.oldPin) !== me.pin) fail('今のパスワードがちがいます');
+      if (!/^\d{4,8}$/.test(String(p.newPin))) fail('パスワードは4〜8桁の数字にしてください');
       me.pin = String(p.newPin); return true;
     },
     getBootstrap(db, p, me) {
@@ -234,7 +234,7 @@
         if (cur.id === me.id && role !== me.権限) fail('自分の権限は変更できません');
         Object.assign(cur, obj); return { id: cur.id };
       }
-      if (s.初期PIN && !/^\d{4,8}$/.test(s.初期PIN)) fail('PINは4〜8桁の数字にしてください');
+      if (s.初期PIN && !/^\d{4,8}$/.test(s.初期PIN)) fail('パスワードは4〜8桁の数字にしてください');
       const nid = id(); db.staff.push(Object.assign({ id: nid, pin: s.初期PIN || '' }, obj)); return { id: nid };
     },
     deleteStaff(db, p, me) {
@@ -244,7 +244,7 @@
     },
     resetPin(db, p, me) {
       reqCreator(me);
-      if (!/^\d{4,8}$/.test(String(p.pin))) fail('PINは4〜8桁の数字にしてください');
+      if (!/^\d{4,8}$/.test(String(p.pin))) fail('パスワードは4〜8桁の数字にしてください');
       const s = db.staff.find(x => x.id === p.id); if (!s) fail('職員が見つかりません');
       s.pin = String(p.pin); return true;
     },
