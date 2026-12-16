@@ -430,6 +430,7 @@ const ShiftRules = (() => {
     const staff = ctx.staff;
     const sh = ctx.shifts || {};
     const rq = ctx.requests || {};
+    const consulted = (ctx.rules || {}).相談済み || {};   // 希望とちがうのを相談済みにしたマス（照合しない）
     const issues = [];
     const cellFlags = {};
     const flag = (sid, ds, level, msg) => {
@@ -477,7 +478,7 @@ const ShiftRules = (() => {
         if (info.kind === 'empty' && day.open) sum.empty++;
         if (info.kind === 'unknown') flag(sid, day.ds, 'warn', `「${cell.記号}」は勤務パターンにない記号です`);
         // 希望との照合
-        if (req) {
+        if (req && !consulted[sid + '|' + day.ds]) {   // 相談済みのマスは照合しない
           if (req.種別 === '休み希望' && (info.kind === 'work' || info.kind === 'half')) flag(sid, day.ds, 'error', '休み希望の日に勤務が入っています');
           if (req.種別 === '有給希望' && info.kind !== 'paid' && info.kind !== 'empty') flag(sid, day.ds, 'warn', '有給希望の日です');
           if (req.種別 === '夏季休暇希望' && info.kind !== 'special' && info.kind !== 'empty') flag(sid, day.ds, 'warn', '夏季休暇の希望の日です');

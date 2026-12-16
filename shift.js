@@ -172,7 +172,7 @@ function shiftHTML() {
     : '<div class="empty">問題はありません</div>'}</div>` : '';
 
   return `<div class="section"><div class="chips">${chips}</div></div>
-    ${toolbar}${issues}${ruleMemoHTML()}
+    ${wishWarnHTML()}${toolbar}${issues}${ruleMemoHTML()}
     <div class="muted sh-help">マスを押して番を選びます。<b>まとめて入力</b>：ドラッグかShift＋クリックで範囲を選んでから記号を押す。<span class="pc-only"><b>キーボード</b>：1〜9・k=休・x=×・y=有・h=半をそのまま打つ（「1」「h」で1半、「h」「5」で半5）。矢印・Enter・Tabで移動、Deleteで消す、Ctrl+Zで元に戻す、Ctrl+C／Ctrl+VでExcelとコピー・貼り付け。</span><span class="req-dot"></span>は希望のある日。日付を押すと30分ごとの配置を確認できます。表の下の「1番」「3番」などの名前を押すと、その行に色を付けたり消したりできます。</div>
     ${shiftTableHTML()}
     ${commentsHTML()}
@@ -379,11 +379,49 @@ function putCell(sid, ds, val) {
 function applySel(fn, advance) {
   const cells = selRange();
   if (!cells.length) return;
+  SH.wishWarn = null;
+  const one = !isMulti() && cells.length === 1 ? cells[0] : null;
   pushUndo();
   cells.forEach(x => putCell(x.sid, x.ds, fn((SH.cells[x.sid] || {})[x.ds], x)));
   reEval();
+  // 1マスだけ自分で入れて、希望と合わなくなったとき：下にお知らせ（元に戻す／相談済みにする）
+  if (one) {
+    const now = wishFlags(one.sid, one.ds);
+    if (now.length) SH.wishWarn = { sid: one.sid, ds: one.ds, msg: now[0] };
+  }
   if (advance && !isMulti()) advanceSel(); else render();
 }
+// ---------- 希望とちがう内容を入れたときのお知らせ ----------
+// そのマスの「希望との照合」の注意（メッセージに「希望」を含むもの）
+function wishFlags(sid, ds) {
+  return (((SH.ev && SH.ev.cellFlags[sid]) || {})[ds] || []).filter(f => /希望/.test(f.msg)).map(f => f.msg);
+}
+function consultedMap() { return curRules().相談済み || {}; }
+function isConsulted(sid, ds) { return !!consultedMap()[sid + '|' + ds]; }
+function wishWarnHTML() {
+  const w = SH.wishWarn; if (!w) return '';
+  const st = SH.data.staff.find(s => s.id === w.sid);
+  const [, mo, d] = w.ds.split('-').map(Number);
+  const r = (SH.req[w.sid] || {})[w.ds];
+  const wish = r ? (r.種別 === '番希望' ? r.値 + '番' : r.種別 === '時間希望' ? '時間 ' + r.値 : r.種別.replace(/希望$/, '')) : '';
+  return `<div class="wish-warn ${SH.sel ? 'top' : ''}"><i class="ti ti-alert-triangle"></i>
+    <div class="ww-msg"><b>${esc(st ? st.職員名 : '')}さん</b>の${mo}月${d}日の希望は「${esc(wish)}」です<span class="ww-sub">${esc(w.msg)}</span></div>
+    <button class="btn btn-sm ww-undo" onclick="wishUndo()"><i class="ti ti-arrow-back-up"></i>元に戻す</button>
+    <button class="btn btn-sm ww-ok" onclick="wishConsult('${w.sid}','${w.ds}', true)" title="本人と相談して決めたとき。赤い印が消えます"><i class="ti ti-message-check"></i>相談済みにする</button>
+    <button class="ww-x" onclick="SH.wishWarn=null;render()" title="閉じる"><i class="ti ti-x"></i></button></div>`;
+}
+function wishUndo() { SH.wishWarn = null; undoShift(); }
+// 相談済み：園のルールJSON「相談済み」に { '職員id|日付': true } で保存。4か月より前の分は消す
+async function wishConsult(sid, ds, on) {
+  const cutoff = (() => { const d = new Date(); d.setMonth(d.getMonth() - 4); return d.toISOString().slice(0, 10); })();
+  const m = {};
+  Object.keys(consultedMap()).forEach(k => { if (k.split('|')[1] >= cutoff) m[k] = true; });
+  if (on) m[sid + '|' + ds] = true; else delete m[sid + '|' + ds];
+  SH.wishWarn = null;
+  await saveRulesPatch({ 相談済み: m }, on ? '相談済みにしました' : '相談済みを外しました');
+  reEval(); render();
+}
+
 function setSym(sym, advance = true) {
   sym = normSym(sym);
   applySel(() => ({ 記号: sym, 調整: '' }), advance);
@@ -461,6 +499,7 @@ function paletteHTML() {
   return `<div class="palette">
     <div class="pal-head">${title} ${reqTxt}
       ${flags.map(f => `<span class="pal-flag ${f.level}">${esc(f.msg)}</span>`).join('')}
+      ${!isMulti() && isConsulted(sel.sid, sel.ds) ? `<span class="pal-flag consulted"><i class="ti ti-message-check"></i>希望とちがうのは相談済み <a href="javascript:void 0" onclick="wishConsult('${sel.sid}','${sel.ds}', false)">外す</a></span>` : ''}
       <span class="sh-spacer"></span>
       <button class="btn btn-ghost btn-sm pal-edit" onclick="openPalEdit()" title="番・行事・色・調整のボタンをまとめて編集"><i class="ti ti-pencil"></i>編集</button>
       <button class="sheet-x" onclick="undoShift()" title="元に戻す（Ctrl+Z）"><i class="ti ti-arrow-back-up"></i></button>
