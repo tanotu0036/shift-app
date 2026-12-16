@@ -100,7 +100,7 @@ function rulesPageHTML() {
     <div class="chips" style="margin-bottom:8px">${CLASSES.concat(['園長']).map(c => `<button class="chip chip-sm ${(r.数えないクラス || []).includes(c) ? 'on' : ''}" onclick="rpToggle('数えないクラス', '${esc(c)}')">${esc(c)}</button>`).join('')}</div>
     <div class="rp-sub">自動作成しないクラス <span class="muted">（このクラスの職員のシフトは、手で入れたままにします）</span></div>
     <div class="chips" style="margin-bottom:8px">${CLASSES.concat(['園長']).map(c => `<button class="chip chip-sm ${(r.自動作成しないクラス || []).includes(c) ? 'on' : ''}" onclick="rpToggle('自動作成しないクラス', '${esc(c)}')">${esc(c)}</button>`).join('')}</div>
-    <div class="note" style="margin-bottom:6px"><b>保育士比率（申請区分）</b>は、月次報告と同じく<b>その月の常勤換算</b>で判定します（保育士の常勤換算の合計 ÷ 在籍人数から計算した必要な保育従事者数）。常勤換算では、有給の日は出勤あつかいです（その人の1日の勤務時間を足します）。在籍人数は下の「クラスと在籍人数」を使います。<b>30分ごとの保育士</b>は、その時間にいる保育従事者のうち保育士が何割いるかの判定です。</div>
+    <div class="note" style="margin-bottom:6px"><b>保育士比率（申請区分）</b>は、月次報告と同じく<b>その月の常勤換算</b>で判定します（保育士の常勤換算の合計 ÷ 在籍人数から計算した必要な保育従事者数）。常勤換算では、有給・半休は出勤あつかいです（有給はその人の1日の勤務時間、半休は休んだ半分の時間を足します）。在籍人数は下の「クラスと在籍人数」を使います。<b>30分ごとの保育士</b>は、その時間にいる保育従事者のうち保育士が何割いるかの判定です。</div>
     <div class="note">必要数＝各年齢の（児童数÷人数を小数第1位で切り捨て）の合計＋1を四捨五入。3歳15・4歳以上25は配置改善加算の基準（加算なしなら20・30）。${r.休憩を判定する ? '休憩で抜ける時間帯も、この基準を満たすか判定します。' : '休憩は配置の計算に入れていません（出勤している人をそのまま数えます）。'}</div></div>`;
 
   const shifts = `<div class="rp-card"><h4><i class="ti ti-sunrise"></i>早番・遅番</h4>

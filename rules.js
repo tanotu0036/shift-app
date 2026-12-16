@@ -151,9 +151,9 @@ const ShiftRules = (() => {
       const full = Number(p0.実働時間) || (s != null && e != null ? ((e - s) / 60 > 6 ? (e - s) / 60 - 1 : (e - s) / 60) : 8);
       const h = full / 2;
       const front = cell.記号.endsWith('半');
-      if (s == null || e == null) return { kind: 'work', pat: p0, start: null, end: null, hours: h + adj, half: true };
+      if (s == null || e == null) return { kind: 'work', pat: p0, start: null, end: null, hours: h + adj, half: true, halfRest: h };
       const start = front ? s : e - h * 60, end = (front ? s + h * 60 : e) + adj * 60;
-      return { kind: 'work', pat: p0, start, end, hours: h + adj, half: true, late: !front && p0.遅番フラグ === '1' };
+      return { kind: 'work', pat: p0, start, end, hours: h + adj, half: true, halfRest: h, late: !front && p0.遅番フラグ === '1' };
     }
     // 時刻を直接入れたセル（例：8:00-16:00）
     const m = /^(\d{1,2}:\d{2})\s*[-~〜～]\s*(\d{1,2}:\d{2})$/.exec(cell.記号);
@@ -448,6 +448,7 @@ const ShiftRules = (() => {
       const soft = Number(c.連勤配慮) || 0, softRuns = [];
       const allowed = allowedPatterns(ctx, sid, ctx.patterns).map(p => p.記号);
       const restrictPats = Array.isArray(c.入れる番) && c.入れる番.length;
+      let halfPaidH = 0, fullDays = 0, fullH = 0;   // 常勤換算用：半休で休んだ時間、1日勤務の日数と時間
       days.forEach((day, i) => {
         const cell = row[day.ds];
         const info = cellInfo(cell, patMap);
@@ -456,7 +457,9 @@ const ShiftRules = (() => {
         if (isHoliday(info.kind)) sum.off++;
         if (info.kind === 'paid') sum.paid++;
         if (info.kind === 'special') sum.special++;
-        if (info.kind === 'half') { sum.half++; sum.hours += 4; }
+        if (info.kind === 'half') { sum.half++; sum.hours += 4; halfPaidH += 4; }
+        if (info.half && info.halfRest) halfPaidH += info.halfRest;   // 「1半」など：休んだ半分
+        if (info.kind === 'work' && !info.half) { fullDays++; fullH += info.hours; }
         if (info.half) sum.half++;
         if (day.sat && (isHoliday(info.kind) || info.kind === 'paid' || info.kind === 'special')) sum.sat++;
         if (info.kind === 'work') {
@@ -494,10 +497,9 @@ const ShiftRules = (() => {
       const target = offTarget(ctx, sid, days);
       sum.offTarget = target;
       const fixedDays = days.length - target;
-      // 常勤換算：有給の日は出勤あつかい（その人のその月の1日あたりの勤務時間、なければ8時間を足す）
-      const workDays = Object.values(sum.perPat).reduce((a, b) => a + b, 0);
-      const paidH = sum.paid * (workDays ? Math.min(8, sum.hours / workDays) : 8);
-      sum.fteHours = sum.hours + paidH;
+      // 常勤換算：有給・半休は出勤あつかい。有給はその人のその月の1日あたりの勤務時間（なければ8時間）、半休は休んだ半分の時間を足す
+      const paidH = sum.paid * (fullDays ? Math.min(8, fullH / fullDays) : 8);
+      sum.fteHours = sum.hours + paidH + halfPaidH;
       sum.fte = fixedDays > 0 ? sum.fteHours / (fixedDays * 8) : null;
       if (c.時給) sum.salary = Math.round(sum.hours * Number(c.時給));
 
