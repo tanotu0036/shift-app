@@ -173,7 +173,7 @@ function shiftHTML() {
 
   return `<div class="section"><div class="chips">${chips}</div></div>
     ${wishWarnHTML()}${toolbar}${issues}${ruleMemoHTML()}
-    <div class="muted sh-help">マスを押して番を選びます。<b>まとめて入力</b>：ドラッグかShift＋クリックで範囲を選んでから記号を押す。<span class="pc-only"><b>キーボード</b>：1〜9・k=休・x=×・y=有・h=半をそのまま打つ（「1」「h」で1半、「h」「5」で半5）。矢印・Enter・Tabで移動、Deleteで消す、Ctrl+Zで元に戻す、Ctrl+C／Ctrl+VでExcelとコピー・貼り付け。</span><span class="req-dot"></span>は希望のある日。日付を押すと30分ごとの配置を確認できます。表の下の「1番」「3番」などの名前を押すと、その行に色を付けたり消したりできます。</div>
+    <div class="muted sh-help">マスを押して番を選びます。<b>まとめて入力</b>：ドラッグかShift＋クリックで範囲を選んでから記号を押す。<span class="pc-only"><b>キーボード</b>：1〜9・k=休・x=×・y=有・h=半をそのまま打つ（「1」「h」で1半、「h」「5」で半5）。矢印・Enter・Tabで移動、Deleteで消す、Ctrl+Zで元に戻す、Ctrl+C／Ctrl+VでExcelとコピー・貼り付け。</span><span class="req-dot"></span>は希望のある日（<span class="req-dot ok"></span>は希望とちがうが「このままでOK」にした日）。日付を押すと30分ごとの配置を確認できます。表の下の「1番」「3番」などの名前を押すと、その行に色を付けたり消したりできます。</div>
     ${shiftTableHTML()}
     ${commentsHTML()}
     <div style="height:${SH.sel ? 220 : 20}px"></div>
@@ -226,7 +226,7 @@ function shiftTableHTML() {
       const col = cellColorOf(st.id, day.ds);
       const cmt = ((cmtDays[st.id] || {})[Number(day.ds.slice(8))]) || null;
       const title2 = [col ? col.名前 : '', title, cmt ? '希望・連絡：' + cmt.join(' ') : ''].filter(Boolean).join('\n');
-      tds += `<td class="cell ${dcls(day)} ${cellKindClass(info)} ${fl} ${sel} ${col ? 'colored' : ''} ${txLen(cellText(c))}" ${col ? `style="background:${esc(col.色)};color:${textOn(col.色)}"` : ''} title="${esc(title2)}" data-k="${st.id}|${day.ds}" onclick="selCell('${st.id}','${day.ds}',event)" onmousedown="cellDown('${st.id}','${day.ds}',event)" onmouseenter="cellEnter('${st.id}','${day.ds}')">${esc(cellText(c))}${ghost}${r || cmt ? '<span class="req-dot"></span>' : ''}</td>`;
+      tds += `<td class="cell ${dcls(day)} ${cellKindClass(info)} ${fl} ${sel} ${col ? 'colored' : ''} ${txLen(cellText(c))}" ${col ? `style="background:${esc(col.色)};color:${textOn(col.色)}"` : ''} title="${esc(title2)}" data-k="${st.id}|${day.ds}" onclick="selCell('${st.id}','${day.ds}',event)" onmousedown="cellDown('${st.id}','${day.ds}',event)" onmouseenter="cellEnter('${st.id}','${day.ds}')">${esc(cellText(c))}${ghost}${r || cmt ? `<span class="req-dot ${isConsulted(st.id, day.ds) ? 'ok' : ''}"></span>` : ''}</td>`;
     });
     const offCls = sum.assigned && sum.off !== sum.offTarget ? 'bad' : '';
     const z = v => v === 0 || v === '0' || v === '0.00' ? `<span class="z">${v}</span>` : v;   // 0 は薄く
