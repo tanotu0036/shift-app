@@ -6,7 +6,7 @@
 <title>保育園 シフト</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
-<script src="themes.js?v=145"></script>
+<script src="themes.js?v=146"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
@@ -121,6 +121,14 @@ button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit
 .pc-wdr .muted{font-size:10px;margin-left:2px}
 .csv-hint{display:flex;align-items:flex-start;gap:5px;color:var(--tx);font-size:12.5px;background:#FFF8E6;border:1px solid #EBD9A8;border-radius:6px;padding:5px 8px;margin-bottom:5px}
 .stay-src-h{font-size:14px}
+.pat-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}
+.pat-tile{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 9px;border:1px solid var(--br2);border-radius:var(--r-sm);background:#fff;cursor:pointer;font-family:inherit;text-align:left;color:var(--tx)}
+.pat-tile:hover{border-color:var(--gr)}
+.pat-tile b{font-size:15px}
+.pat-tile .badge{margin-left:4px;font-size:10px}
+.pat-tile .pt-time{font-size:12px}
+.pat-tile .pt-h{font-size:11px;color:var(--tx2)}
+.pat-tile.rest{background:var(--bg2)}
 .cr-save{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px dashed var(--br2)}
 .cr-save .muted{font-size:12px}
 .rp-builtin{margin-top:12px;border-top:1px dashed var(--br2);padding-top:10px}
@@ -578,11 +586,11 @@ html.themed .tbl td.c-paid{color:var(--paid,#3E9B5F)}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=145"></script>
-<script src="mock.js?v=145"></script>
-<script src="api.js?v=145"></script>
-<script src="app.js?v=145"></script>
-<script src="shift.js?v=145"></script>
-<script src="rulespage.js?v=145"></script>
+<script src="rules.js?v=146"></script>
+<script src="mock.js?v=146"></script>
+<script src="api.js?v=146"></script>
+<script src="app.js?v=146"></script>
+<script src="shift.js?v=146"></script>
+<script src="rulespage.js?v=146"></script>
 </body>
 </html>

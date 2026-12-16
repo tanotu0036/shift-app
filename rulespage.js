@@ -127,6 +127,7 @@ function rulesPageHTML() {
     <div class="note">休憩の時刻は入力しません。アプリが「回せる時間」に自動で割り当てて、回せるかを判定します。</div>` : ''}</div>`;
 
   return `<div class="rp">${head}
+    ${patternCardHTML()}
     <div class="rp-grid">${basic}${ratio}${shifts}${brk}</div>
     ${comboHTML(pats)}
     ${kasanCardHTML()}
@@ -240,6 +241,25 @@ function rpKasanAdd() {
 function rpKasanReset() {
   if (!confirm('加算の一覧を最初の内容に戻しますか？（職員につけた印は消えません）')) return;
   RP.r.加算一覧 = ShiftRules.mergeRules(null).加算一覧; rpDirty(); render();
+}
+
+// ---------- 勤務パターン（番の時間）。押すと編集の画面。保存はすぐ（ルールの「保存する」とは別） ----------
+function patternCardHTML() {
+  const pats = S.boot.patterns || [];
+  const tile = p => `<button class="pat-tile ${p.種別 === '勤務' ? '' : 'rest'}" onclick="rpOpenPattern('${esc(p.id)}')">
+      <span><b>${esc(p.記号)}</b>${p.遅番フラグ ? '<span class="badge b-role">遅番</span>' : ''}</span>
+      <span class="pt-time">${p.開始 ? esc(p.開始.replace(/^0/, '')) + '〜' + esc(String(p.終了 || '').replace(/^0/, '')) : esc(p.種別)}</span>
+      ${p.実働時間 ? `<span class="pt-h">実働${esc(p.実働時間)}h</span>` : ''}</button>`;
+  return `<div class="rp-card"><h4><i class="ti ti-clock"></i>勤務パターン（番の時間）<span class="sh-spacer"></span>
+      <button class="btn btn-ghost btn-sm" onclick="rpOpenPattern('')"><i class="ti ti-plus"></i>勤務パターンを追加</button></h4>
+    ${pats.length ? `<div class="pat-tiles">${pats.map(tile).join('')}</div>`
+      : `<div class="note" style="margin-bottom:8px">まだありません。たの津の勤務表（1番〜10番・6h/7h勤務・休・×・有・半）を初期データとして入れられます。</div>
+         <button class="btn btn-green btn-sm" onclick="seedPatternsBtn(this)"><i class="ti ti-wand"></i>初期パターンを入れる</button>`}
+    <div class="note" style="margin-top:6px">押すと、時間・実働・種別を変えられます。勤務パターンは押した画面の「保存」ですぐ保存されます（このページの「保存する」とは別です）。</div></div>`;
+}
+function rpOpenPattern(id) {
+  if (RP.dirty) { toast('先にルールの「保存する」を押してください'); return; }
+  openPatternSheet(id);
 }
 
 // ---------- 番の組み方（早番・遅番以外）・休みの前後 ----------

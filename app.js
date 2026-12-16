@@ -1280,16 +1280,9 @@ function settingsHTML() {
       </div>
       <div class="note" style="padding:0 14px 4px">権限は、職員タブで各職員を開いて変えられます。</div>`;
 
-    const pats = S.boot.patterns || [];
-    html += `<div class="section" style="display:flex;justify-content:space-between;align-items:center">
-        <div class="section-title" style="margin:0"><i class="ti ti-clock"></i>勤務パターン（${esc(S.garden)}）</div>
-        <button class="btn btn-primary btn-sm" onclick="openPatternSheet('')"><i class="ti ti-plus"></i>追加</button></div>
-      <div class="card">${pats.map(p => `<div class="row tap" onclick="openPatternSheet('${esc(p.id)}')">
-          <div class="row-main"><div class="row-title">${esc(p.記号)} <span class="muted">${esc(p.種別)}</span>${p.遅番フラグ ? ' <span class="badge b-role">遅番</span>' : ''}</div>
-          <div class="row-sub">${p.開始 ? esc(p.開始) + '〜' + esc(p.終了) : ''}${p.実働時間 ? '（実働' + esc(p.実働時間) + 'h）' : ''}</div></div>
-          <i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`).join('')
-        || `<div class="card-pad"><div class="note" style="margin-bottom:8px">まだありません。たの津の勤務表（1番〜10番・6h/7h勤務・休・×・有・半）を初期データとして入れられます。</div>
-            <button class="btn btn-green btn-sm" onclick="seedPatternsBtn(this)"><i class="ti ti-wand"></i>初期パターンを入れる</button></div>`}</div>
+    html += `<div class="section"><div class="section-title"><i class="ti ti-clock"></i>勤務パターン（${esc(S.garden)}）</div></div>
+      <div class="card"><div class="row tap" onclick="go('rules')"><div class="row-main"><div class="row-title">番の時間（1番〜・休・×・有 など）</div>
+        <div class="row-sub">「ルール」のいちばん上の「勤務パターン」で追加・変更できます</div></div><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div></div>
 `;
   }
   if (USE_MOCK) {
