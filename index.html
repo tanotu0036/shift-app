@@ -6,7 +6,7 @@
 <title>保育園 シフト</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
-<script src="themes.js?v=149"></script>
+<script src="themes.js?v=150"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
@@ -164,6 +164,17 @@ body.print-shift #printArea{display:block}
 .ratio-badge.ng{background:#FBE3DC;color:#B23A1A}
 .b-make{background:var(--gd-l);color:#9A7A30}
 .b-done{background:var(--gr-l);color:var(--gr2)}
+.mstep{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.mstep .ms{border:1px solid var(--br2);background:#fff;border-radius:999px;padding:3px 10px;font-size:12px;font-family:inherit;color:var(--tx2);cursor:pointer;display:inline-flex;align-items:center;gap:2px}
+.mstep .ms:hover{border-color:var(--gr)}
+.mstep .ms.done{color:var(--tx);background:var(--bg3)}
+.mstep .ms.cur{background:var(--rd);border-color:var(--rd);color:#fff;font-weight:700}
+.mstep .ms-ar{color:var(--tx3);font-size:12px}
+.mstep .ms-next{margin-left:8px}
+.mstep-wrap{padding:0 12px 10px}
+.month-item{border-bottom:0.5px solid var(--br)}
+.month-item .row{border-bottom:none}
+.sh-stepbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-size:12px}
 .b-prep{background:var(--bg3);color:var(--tx2)}
 .b-role{background:var(--bl-l);color:var(--bl)}
 .field{margin-bottom:12px}
@@ -586,11 +597,11 @@ html.themed .tbl td.c-paid{color:var(--paid,#3E9B5F)}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=149"></script>
-<script src="mock.js?v=149"></script>
-<script src="api.js?v=149"></script>
-<script src="app.js?v=149"></script>
-<script src="shift.js?v=149"></script>
-<script src="rulespage.js?v=149"></script>
+<script src="rules.js?v=150"></script>
+<script src="mock.js?v=150"></script>
+<script src="api.js?v=150"></script>
+<script src="app.js?v=150"></script>
+<script src="shift.js?v=150"></script>
+<script src="rulespage.js?v=150"></script>
 </body>
 </html>

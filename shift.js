@@ -142,7 +142,7 @@ function cellKindClass(info) {
 function shiftHTML() {
   const months = S.boot.months.slice().sort((a, b) => a.年月 < b.年月 ? -1 : 1);
   if (!months.length) return `<div class="empty">月がまだ登録されていません。設定タブの「月の設定」で追加してください。</div>`;
-  const chips = months.map(m => `<button class="chip ${m.年月 === SH.month ? 'on' : ''}" onclick="shiftPickMonth('${m.年月}')">${ymLabel(m.年月)} <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(m.状態)}</span></button>`).join('');
+  const chips = months.map(m => `<button class="chip ${m.年月 === SH.month ? 'on' : ''}" onclick="shiftPickMonth('${m.年月}')">${ymLabel(m.年月)} <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(stateLabel(m.状態))}</span></button>`).join('');
   const d = SH.data;
   if (!d) return `<div class="section"><div class="chips">${chips}</div></div><div class="loading"><i class="ti ti-loader-2"></i>読み込み中…</div>`;
 
@@ -151,13 +151,12 @@ function shiftHTML() {
   const nWarn = ev.issues.length - nErr;
   const m = d.month || {};
 
-  const toolbar = `<div class="sh-toolbar">
+  const toolbar = `<div class="sh-stepbar"><span class="muted">この月の状態</span>${monthStepHTML(m.年月 ? m : { 年月: SH.month, 状態: '準備中' })}</div><div class="sh-toolbar">
     <button class="btn btn-green btn-sm" onclick="openGenSheet()"><i class="ti ti-wand"></i>自動作成</button>
     <button class="btn ${SH.dirty ? 'btn-primary' : 'btn-ghost'} btn-sm" id="shSave" onclick="saveShift()" ${SH.busy ? 'disabled' : ''}><i class="ti ti-device-floppy"></i>${SH.busy ? '保存中…' : SH.dirty ? '保存する' : '保存済み'}</button>
     <button class="btn btn-ghost btn-sm issue-btn" onclick="SH.showIssues=!SH.showIssues;render()">
       <span class="dot-e">●</span>${nErr} <span class="dot-w">●</span>${nWarn} <i class="ti ti-chevron-${SH.showIssues ? 'up' : 'down'}"></i></button>
     ${ev.monthly ? `<span class="ratio-badge ${ev.monthly.ratio >= ev.monthly.target ? 'ok' : 'ng'}" title="月次報告と同じ見方：保育士の常勤換算 ${ev.monthly.hFte.toFixed(2)}人 ÷ 必要な保育従事者 ${ev.monthly.need}人（在籍${ev.monthly.kids}人から計算）">保育士比率 ${Math.min(100, ev.monthly.ratio)}%<small>（申請 ${ev.monthly.target}%）</small></span>` : ''}
-    <select class="input sh-state" onchange="changeMonthState(this.value)">${S.boot.constants.MONTH_STATES.map(s => `<option ${s === m.状態 ? 'selected' : ''}>${s}</option>`).join('')}</select>
     <span class="sh-spacer"></span>
     <span class="move-dir" title="記号を入れたあと、どちらのマスへ進むか（この端末に保存）">入力後<button class="${moveDir() === 'right' ? 'on' : ''}" onclick="setMoveDir('right')">→ 右</button><button class="${moveDir() === 'down' ? 'on' : ''}" onclick="setMoveDir('down')">↓ 下</button></span>
     <label class="sat-toggle" title="土曜日の列に色を付けるか（この端末に保存）"><input type="checkbox" ${satColorOn() ? 'checked' : ''} onchange="setSatColor(this.checked)">土曜の列に色</label>
@@ -610,29 +609,7 @@ async function saveShift() {
   render();
 }
 
-async function changeMonthState(state) {
-  const m = SH.data.month;
-  if (state === '確定' && SH.dirty) { toast('先にシフトを保存してください'); render(); return; }
-  if (state === '確定' && !confirm('確定すると、職員が自分のシフトを見られるようになります。確定しますか？')) { render(); return; }
-  try {
-    await MonthAPI.save({ 園: S.garden, 年月: m.年月, 公休数: m.公休数, 状態: state, 希望締切: m.希望締切 });
-    m.状態 = state;
-    const bm = S.boot.months.find(x => x.年月 === m.年月); if (bm) bm.状態 = state;
-    toast(`「${state}」にしました`);
-  } catch (e) { handleError(e); render(); return; }
-  render();
-  // 希望受付中に戻したのに締切日を過ぎている：職員は入力できないので、締切日を延ばすか聞いて「月の設定」を開く
-  if (state === '希望受付中' && m.希望締切) {
-    const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
-    if (m.希望締切 < today) {
-      const [, mo, d] = m.希望締切.split('-').map(Number);
-      if (confirm(`希望の締切日（${mo}月${d}日）を過ぎているので、このままでは職員は希望を入力できません。\n締切日を延ばしますか？（「月の設定」の画面を開きます）`)) {
-        openMonthSheet(m.年月);
-        setTimeout(() => { const el = document.getElementById('m_dl'); if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); } }, 100);
-      }
-    }
-  }
-}
+function changeMonthState(state) { return setMonthState(SH.data.month.年月, state); }
 
 function jumpIssue(i) {
   const it = SH.ev.issues[i];

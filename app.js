@@ -23,6 +23,8 @@ const S = {
 
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 const STATE_BADGE = { '準備中': 'b-prep', '希望受付中': 'b-open', '作成中': 'b-make', '確定': 'b-done' };
+// 月の状態の表示名（保存する値は「確定」のまま）
+const stateLabel = s => s === '確定' ? '確定・公開' : s;
 
 // ---------- ユーティリティ ----------
 function esc(s) {
@@ -331,7 +333,7 @@ function requestHTML() {
     return `<div class="page-narrow"><div class="empty"><i class="ti ti-calendar-off" style="font-size:32px"></i><br>受付中の月はまだありません。<br>${isCreator() ? '設定タブの「月の設定」で受付を始めてください。' : '受付が始まるまでお待ちください。'}</div></div>`;
   }
   const monthChips = months.slice().sort((a, b) => a.年月 < b.年月 ? -1 : 1).map(m =>
-    `<button class="chip ${m.年月 === R.month ? 'on' : ''}" onclick="reqPickMonth('${m.年月}')">${ymLabel(m.年月)} <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(m.状態)}</span></button>`).join('');
+    `<button class="chip ${m.年月 === R.month ? 'on' : ''}" onclick="reqPickMonth('${m.年月}')">${ymLabel(m.年月)} <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(stateLabel(m.状態))}</span></button>`).join('');
 
   const proxy = isCreator() ? `<div class="field" style="margin:8px 0 0"><label>だれの希望を入力しますか</label>
     <select class="input" onchange="reqPickStaff(this.value)">
@@ -363,7 +365,7 @@ function requestBodyHTML() {
     const why = !m.状態 || m.状態 === '準備中'
       ? 'この月は、まだ希望の受付が始まっていません。受付が始まると入力できます。'
       : m.状態 === '希望受付中' ? '締切を過ぎたため、希望の変更はできません。変更したいときは主任・園長に相談してください。'
-      : `この月は「${esc(m.状態)}」のため、希望の変更はできません。変更したいときは主任・園長に相談してください。`;
+      : `この月は「${esc(stateLabel(m.状態))}」のため、希望の変更はできません。変更したいときは主任・園長に相談してください。`;
     info += `<div class="alert alert-warn"><i class="ti ti-lock"></i><div>${why}</div></div>`;
   } else if (m.希望締切) {
     info += `<div class="alert alert-info"><i class="ti ti-clock"></i><div>締切：<b>${fmtMD(m.希望締切)}（${WD[weekday(m.希望締切)]}）</b>まで</div></div>`;
@@ -603,7 +605,7 @@ function ovStatusHTML() {
 function overviewHTML() {
   const months = S.boot.months.slice().sort((a, b) => a.年月 < b.年月 ? -1 : 1);
   if (!months.length) return `<div class="empty">月がまだ登録されていません。左のメニューの「月の設定」で追加してください。</div>`;
-  const chips = months.map(m => `<button class="chip ${m.年月 === S.ov.month ? 'on' : ''}" onclick="ovPickMonth('${m.年月}')">${ymLabel(m.年月)} <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(m.状態)}</span></button>`).join('');
+  const chips = months.map(m => `<button class="chip ${m.年月 === S.ov.month ? 'on' : ''}" onclick="ovPickMonth('${m.年月}')">${ymLabel(m.年月)} <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(stateLabel(m.状態))}</span></button>`).join('');
   const d = S.ov.data;
   if (!d) return `<div class="section"><div class="chips">${chips}</div></div><div class="loading"><i class="ti ti-loader-2"></i>読み込み中…</div>`;
 
@@ -1326,14 +1328,52 @@ function monthsHTML() {
     return `<div class="page-narrow"><div class="section" style="display:flex;justify-content:space-between;align-items:center">
         <div class="section-title" style="margin:0"><i class="ti ti-calendar-cog"></i>月の設定（${esc(S.garden)}）</div>
         <button class="btn btn-primary btn-sm" onclick="openMonthSheet('')"><i class="ti ti-plus"></i>月を追加</button></div>
-      <div class="card">${months.map(m => `<div class="row tap" onclick="openMonthSheet('${m.年月}')">
+      <div class="card">${months.map(m => `<div class="month-item"><div class="row tap" onclick="openMonthSheet('${m.年月}')">
           <div class="row-main"><div class="row-title">${ymLabel(m.年月)}</div>
           <div class="row-sub">公休 ${esc(m.公休数 || '-')}日${m.希望締切 ? '・締切 ' + fmtMD(m.希望締切) : ''}</div></div>
-          <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(m.状態)}</span><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`).join('')
+          <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(stateLabel(m.状態))}</span><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div><div class="mstep-wrap">${monthStepHTML(m)}</div></div>`).join('')
         || '<div class="empty">まだありません</div>'}
         ${hidden ? `<div class="row tap more-months" onclick="S.showAllMonths=!S.showAllMonths;render()"><div class="row-main"><div class="row-title">${S.showAllMonths ? '古い月をたたむ' : `古い月も表示する（${hidden}か月）`}</div></div><i class="ti ti-chevron-${S.showAllMonths ? 'up' : 'down'}" style="color:var(--tx3)"></i></div>` : ''}</div>
-      <div class="note" style="padding:0 14px 4px">状態を「希望受付中」にすると、職員が希望を提出できるようになります。締切を過ぎるか「作成中」「確定」にすると、職員は変更できなくなります（作成者は代理入力で変更できます）。「確定」にすると、職員が自分のシフトを見られるようになります。</div>
+      <div class="note" style="padding:0 14px 4px">月は「準備中 → 希望受付中 → 作成中 → 確定・公開」の順に進めます。「次へ」で1つ進み、段階を押すと前に戻せます。希望受付中：職員が希望を出せる（締切を過ぎると出せない）。作成中：希望を締め切る（作成者は代理入力で変更できます）。確定・公開：職員が自分のシフトを見られる。</div>
     ${ovStatusHTML()}</div>`;
+}
+
+// 月の状態：4つの段階を並べて、今の段階に色。「次へ」で1つ進める、段階を押すとそこへ変える
+const STATE_INFO = {
+  '準備中': '職員には、この月が見えなくなります。',
+  '希望受付中': '職員が希望を出せる・直せるようになります。',
+  '作成中': '希望を締め切ります。職員は希望を出せない・直せなくなります。',
+  '確定': '職員が自分のシフトを見られるようになります（公開）。',
+};
+function monthStepHTML(m) {
+  const st = S.boot.constants.MONTH_STATES, idx = st.indexOf(m.状態);
+  const steps = st.map((s, i) => `<button class="ms ${i < idx ? 'done' : i === idx ? 'cur' : ''}" onclick="event.stopPropagation();setMonthState('${m.年月}','${s}')" title="${esc(STATE_INFO[s])}">${i < idx ? '<i class="ti ti-check"></i>' : ''}${stateLabel(s)}</button>`).join('<i class="ti ti-chevron-right ms-ar"></i>');
+  const next = idx >= 0 && idx < st.length - 1 ? st[idx + 1] : '';
+  return `<div class="mstep">${steps}${next ? `<button class="btn btn-green btn-sm ms-next" onclick="event.stopPropagation();setMonthState('${m.年月}','${next}')">次へ：${stateLabel(next)}にする<i class="ti ti-arrow-right"></i></button>` : ''}</div>`;
+}
+async function setMonthState(ym, state) {
+  const m = S.boot.months.find(x => x.年月 === ym);
+  if (!m || m.状態 === state) return;
+  const shm = SH.data && SH.data.month && SH.data.month.年月 === ym ? SH.data.month : null;
+  if (state === '確定' && shm && SH.dirty) { toast('先にシフトを保存してください'); return; }
+  if (!confirm(`${ymLabel(ym)}を「${stateLabel(state)}」にします。\n${STATE_INFO[state]}`)) return;
+  try {
+    await MonthAPI.save({ 園: S.garden, 年月: ym, 公休数: m.公休数, 状態: state, 希望締切: m.希望締切 });
+    m.状態 = state; if (shm) shm.状態 = state;
+    toast(`「${stateLabel(state)}」にしました`);
+  } catch (e) { handleError(e); render(); return; }
+  render();
+  // 希望受付中にしたのに締切日を過ぎている：職員は入力できないので、締切日を延ばすか聞いて「月の設定」を開く
+  if (state === '希望受付中' && m.希望締切) {
+    const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    if (m.希望締切 < today) {
+      const [, mo, d] = m.希望締切.split('-').map(Number);
+      if (confirm(`希望の締切日（${mo}月${d}日）を過ぎているので、このままでは職員は希望を入力できません。\n締切日を延ばしますか？（「月の設定」の画面を開きます）`)) {
+        openMonthSheet(ym);
+        setTimeout(() => { const el = document.getElementById('m_dl'); if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); } }, 100);
+      }
+    }
+  }
 }
 
 function openMonthSheet(ym) {
@@ -1354,7 +1394,7 @@ function monthSheetHTML() {
     <div class="grid2">
       <div class="field"><label>年月</label><input class="input" id="m_ym" type="month" value="${esc(m.年月)}" ${m._new ? '' : 'disabled'}></div>
       <div class="field"><label>公休数（日）</label><input class="input" id="m_kyu" type="number" inputmode="numeric" min="0" max="31" value="${esc(m.公休数)}"></div>
-      <div class="field"><label>状態</label><select class="input" id="m_state">${S.boot.constants.MONTH_STATES.map(s => `<option ${s === m.状態 ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+      <div class="field"><label>状態</label><select class="input" id="m_state">${S.boot.constants.MONTH_STATES.map(s => `<option value="${s}" ${s === m.状態 ? 'selected' : ''}>${stateLabel(s)}</option>`).join('')}</select></div>
       <div class="field"><label>希望の締切日</label><input class="input" id="m_dl" type="date" value="${esc(m.希望締切)}"></div>
     </div>
     <div class="note" style="margin-bottom:12px">締切日は、その日の23:59まで提出できます。空欄なら締切なし（状態で管理）です。</div>
