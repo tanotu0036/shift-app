@@ -1276,9 +1276,9 @@ function settingsHTML() {
 
       <div class="section"><div class="section-title"><i class="ti ti-shield-lock"></i>権限のちがい</div></div>
       <div class="card role-help">
-        <div class="row"><div class="row-main"><div class="row-title">職員</div><div class="row-sub">希望提出（自分の希望の入力と、確定した自分のシフトを見る）と、設定（パスワードの変更・週の始まり・アプリの色）だけ使えます。ほかの職員の希望・シフト・個人条件は見られません。</div></div></div>
-        <div class="row"><div class="row-main"><div class="row-title">作成者</div><div class="row-sub">メニュー（月の設定・希望提出・シフト表・職員・ルール・設定）をすべて使えます。</div></div></div>
-        <div class="row"><div class="row-main"><div class="row-title">管理者</div><div class="row-sub">作成者のできることに加えて、ほかの人を管理者にしたり、管理者のパスワードをリセットしたり、管理者を削除したりできます。</div></div></div>
+        <div class="row"><div class="row-main"><div class="row-title">職員</div><div class="row-sub">希望提出（自分の希望の入力と、確定した自分のシフトを見る）と、設定（パスワードの変更・週の始まり・アプリの色）だけ使えます。ほかの職員の希望・シフト・個人条件は見られません。<br><b>見られる園：自分の園だけ</b></div></div></div>
+        <div class="row"><div class="row-main"><div class="row-title">作成者</div><div class="row-sub">メニュー（月の設定・希望提出・シフト表・職員・ルール・設定）をすべて使えます。<br><b>見られる園：自分の園だけ</b>（ほかの園のデータは見られません）。<b>各園の園長・主任におすすめ</b></div></div></div>
+        <div class="row"><div class="row-main"><div class="row-title">管理者</div><div class="row-sub">作成者のできることに加えて、ほかの人を管理者にしたり、管理者のパスワードをリセットしたり、管理者を削除したりできます。<br><b>見られる園：4園すべて</b>（右上で園を切りかえ）。全体を管理する人だけにしてください</div></div></div>
       </div>
       <div class="note" style="padding:0 14px 4px">権限は、職員タブで各職員を開いて変えられます。</div>`;
 
