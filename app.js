@@ -1331,7 +1331,7 @@ function monthsHTML() {
       <div class="card">${months.map(m => `<div class="month-item"><div class="row tap" onclick="openMonthSheet('${m.年月}')">
           <div class="row-main"><div class="row-title">${ymLabel(m.年月)}</div>
           <div class="row-sub">公休 ${esc(m.公休数 || '-')}日${m.希望締切 ? '・締切 ' + fmtMD(m.希望締切) : ''}</div></div>
-          <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(stateLabel(m.状態))}</span><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div><div class="mstep-wrap">${monthStepHTML(m)}</div></div>`).join('')
+          <i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div><div class="mstep-wrap">${monthStepHTML(m)}</div></div>`).join('')
         || '<div class="empty">まだありません</div>'}
         ${hidden ? `<div class="row tap more-months" onclick="S.showAllMonths=!S.showAllMonths;render()"><div class="row-main"><div class="row-title">${S.showAllMonths ? '古い月をたたむ' : `古い月も表示する（${hidden}か月）`}</div></div><i class="ti ti-chevron-${S.showAllMonths ? 'up' : 'down'}" style="color:var(--tx3)"></i></div>` : ''}</div>
       <div class="note" style="padding:0 14px 4px">月は「準備中 → 希望受付中 → 作成中 → 確定・公開」の順に進めます。「次へ」で1つ進み、段階を押すと前に戻せます。希望受付中：職員が希望を出せる（締切を過ぎると出せない）。作成中：希望を締め切る（作成者は代理入力で変更できます）。確定・公開：職員が自分のシフトを見られる。</div>

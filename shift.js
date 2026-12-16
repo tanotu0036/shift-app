@@ -142,7 +142,7 @@ function cellKindClass(info) {
 function shiftHTML() {
   const months = S.boot.months.slice().sort((a, b) => a.年月 < b.年月 ? -1 : 1);
   if (!months.length) return `<div class="empty">月がまだ登録されていません。設定タブの「月の設定」で追加してください。</div>`;
-  const chips = months.map(m => `<button class="chip ${m.年月 === SH.month ? 'on' : ''}" onclick="shiftPickMonth('${m.年月}')">${ymLabel(m.年月)} <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(stateLabel(m.状態))}</span></button>`).join('');
+  const chips = months.map(m => `<button class="chip ${m.年月 === SH.month ? 'on' : ''}" onclick="shiftPickMonth('${m.年月}')">${ymLabel(m.年月)}</button>`).join('');
   const d = SH.data;
   if (!d) return `<div class="section"><div class="chips">${chips}</div></div><div class="loading"><i class="ti ti-loader-2"></i>読み込み中…</div>`;
 
@@ -151,7 +151,7 @@ function shiftHTML() {
   const nWarn = ev.issues.length - nErr;
   const m = d.month || {};
 
-  const toolbar = `<div class="sh-stepbar"><span class="muted">この月の状態</span>${monthStepHTML(m.年月 ? m : { 年月: SH.month, 状態: '準備中' })}</div><div class="sh-toolbar">
+  const toolbar = `<div class="sh-stepbar"><span class="sb-lbl">この月の状態</span>${monthStepHTML(m.年月 ? m : { 年月: SH.month, 状態: '準備中' })}</div><div class="sh-toolbar">
     <button class="btn btn-green btn-sm" onclick="openGenSheet()"><i class="ti ti-wand"></i>自動作成</button>
     <button class="btn ${SH.dirty ? 'btn-primary' : 'btn-ghost'} btn-sm" id="shSave" onclick="saveShift()" ${SH.busy ? 'disabled' : ''}><i class="ti ti-device-floppy"></i>${SH.busy ? '保存中…' : SH.dirty ? '保存する' : '保存済み'}</button>
     <button class="btn btn-ghost btn-sm issue-btn" onclick="SH.showIssues=!SH.showIssues;render()">
