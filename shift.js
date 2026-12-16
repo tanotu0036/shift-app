@@ -199,7 +199,10 @@ function shiftTableHTML() {
     head += `<th class="${dcls(day)} ${day.wd === 0 ? 'sun' : ''}" onclick="openDayDetail('${day.ds}')" style="cursor:pointer">${day.d}<br><small>${WD_S[day.wd]}</small><br>${st}</th>`;
   });
   const sumHeads = ['休日', '出勤', '土休', '有給'].concat(workPats.map(p => p.記号), ['遅番', '時間', '常勤換算'], hasSalary ? ['給与目安'] : []);
-  head += sumHeads.map((h, i) => `<th class="sum-h ${i === 0 ? 'sum-first' : ''}">${esc(h)}</th>`).join('') + '</tr>';
+  // 右の集計：休み・出勤 ／ 番の回数 ／ 時間・換算 の3つに分けて、色と区切り線で見分ける
+  const sumGrp = sumHeads.map((h, i) => i < 4 ? 'sg-off' : i < 4 + workPats.length ? 'sg-pat' : 'sg-tot');
+  const sumCls = i => `${sumGrp[i]} ${i === 0 ? 'sum-first' : sumGrp[i] !== sumGrp[i - 1] ? 'sg-start' : ''}`;
+  head += sumHeads.map((h, i) => `<th class="sum-h ${sumCls(i)}">${esc(h)}</th>`).join('') + '</tr>';
 
   // ---- 職員の行 ----
   const inSel = {}; if (isMulti()) selRange().forEach(x => inSel[x.sid + '|' + x.ds] = true);
@@ -226,10 +229,11 @@ function shiftTableHTML() {
       tds += `<td class="cell ${dcls(day)} ${cellKindClass(info)} ${fl} ${sel} ${col ? 'colored' : ''} ${txLen(cellText(c))}" ${col ? `style="background:${esc(col.色)};color:${textOn(col.色)}"` : ''} title="${esc(title2)}" data-k="${st.id}|${day.ds}" onclick="selCell('${st.id}','${day.ds}',event)" onmousedown="cellDown('${st.id}','${day.ds}',event)" onmouseenter="cellEnter('${st.id}','${day.ds}')">${esc(cellText(c))}${ghost}${r || cmt ? '<span class="req-dot"></span>' : ''}</td>`;
     });
     const offCls = sum.assigned && sum.off !== sum.offTarget ? 'bad' : '';
+    const z = v => v === 0 || v === '0' || v === '0.00' ? `<span class="z">${v}</span>` : v;   // 0 は薄く
     const vals = [
-      `<span class="${offCls}">${sum.off}/${sum.offTarget}</span>`, sum.work, sum.sat, sum.paid,
+      `<span class="${offCls}">${sum.off}/${sum.offTarget}</span>`, sum.work, z(sum.sat), z(sum.paid),
       ...workPats.map(p => sum.perPat[p.記号] || ''),
-      sum.late, round1(sum.hours), sum.fte != null ? sum.fte.toFixed(2) : '',
+      sum.late || '', z(round1(sum.hours)), sum.fte != null ? (sum.fte ? sum.fte.toFixed(2) : z('0.00')) : '',
       ...(hasSalary ? [sum.salary != null ? sum.salary.toLocaleString() : ''] : []),
     ];
     const pmemo = ((d.conds || {})[st.id] || {}).メモ || '';
@@ -238,7 +242,7 @@ function shiftTableHTML() {
     return `<tr class="${ccol ? 'cc-row' : ''} ${clsEnd ? 'cls-end' : ''}" style="${ccol ? `--cc:${esc(ccol)}` : ''}">${G && G[si] ? G[si] : ''}<td class="sticky name-cell" title="${esc(tip)}" style="${ccol ? `background:${esc(ccol)};box-shadow:inset 5px 0 0 ${esc(ccol)}` : ''}">
       <div class="nm">${esc(st.職員名)}${cm && cm.コメント ? ' <i class="ti ti-message" style="color:var(--gd)"></i>' : ''}${pmemo ? ' <i class="ti ti-notes" style="color:var(--bl)"></i>' : ''}</div>
       <div class="cls">${esc([st.職種名 === '園長' || st.担当クラス === '園長' ? '園長' : '', !['保育士', 'その他'].includes(st.配置区分) ? st.配置区分 : ''].filter(Boolean).join('・'))}</div></td>
-      ${tds}${vals.map((v, i) => `<td class="sum ${i === 0 ? 'sum-first' : ''}">${v}</td>`).join('')}</tr>`;
+      ${tds}${vals.map((v, i) => `<td class="sum ${sumCls(i)}">${v}</td>`).join('')}</tr>`;
   }).join('');
 
   // ---- 下の集計 ----
@@ -274,7 +278,7 @@ function shiftTableHTML() {
   classes.forEach((c, i) => frow(`${classDot(c)}<span class="muted">${esc(c)}</span> 出勤`, (day, x) => x.open ? (x.classWork[c] || 0) : '', i === 0 ? 'foot-top' : ''));
 
 
-  return `<div class="tbl-wrap sh-wrap"><table class="tbl sh-tbl ${satColorOn() ? '' : 'no-sat'} ${G ? 'grouped' : ''}"><thead>${head}</thead><tbody>${eventRowHTML(days, dcls, sumHeads.length)}${rows}${spacerRow(days.length + sumHeads.length + SH.gcol)}${legendRowHTML(days.length + sumHeads.length + SH.gcol)}${spacerRow(days.length + sumHeads.length + SH.gcol)}${foot.join('')}</tbody></table></div>`;
+  return `<div class="tbl-wrap sh-wrap"><table class="tbl sh-tbl ${satColorOn() ? '' : 'no-sat'} ${G ? 'grouped' : ''}"><thead>${head}</thead><tbody>${eventRowHTML(days, dcls, sumHeads.length, [4, workPats.length, sumHeads.length - 4 - workPats.length])}${rows}${spacerRow(days.length + sumHeads.length + SH.gcol)}${legendRowHTML(days.length + sumHeads.length + SH.gcol)}${spacerRow(days.length + sumHeads.length + SH.gcol)}${foot.join('')}</tbody></table></div>`;
 }
 
 function round1(x) { return Math.round(x * 10) / 10; }
@@ -878,7 +882,7 @@ function printShift() {
   // 印刷用に写しを作る
   const area = document.createElement('div'); area.id = 'printArea';
   const c = tbl.cloneNode(true);
-  c.querySelectorAll('.sum, .sum-h, td.sum-first, tr.foot, .ghost, .req-dot').forEach(e => e.remove());
+  c.querySelectorAll('.sum, .sum-h, td.sum-first, td.sg-lbl, tr.foot, .ghost, .req-dot').forEach(e => e.remove());
   const sp = c.querySelectorAll('tr.sp-row'); if (sp.length > 1) sp[sp.length - 1].remove();
   c.querySelectorAll('.sel, .insel, .ev-sel').forEach(e => e.classList.remove('sel', 'insel', 'ev-sel'));
   c.querySelectorAll('details').forEach(d => d.open = true);
@@ -1119,9 +1123,9 @@ async function saveRulesPatch(patch, msg) {
     if (msg) toast(msg);
   } catch (e) { put(old); render(); handleError(e); }
 }
-function eventRowHTML(days, dcls, nSum) {
+function eventRowHTML(days, dcls, nSum, grp) {
   const m = eventMap();
-  return `<tr class="ev-row"><td class="sticky ev-head" colspan="${SH.gcol || 1}">行事</td>${days.map(day => `<td class="ev-cell ${dcls(day)} ${SH.evDay === day.ds ? 'ev-sel' : ''}" onclick="openEventCell('${day.ds}')" title="押して行事を入力">${m[day.ds] ? `<div class="ev-txt">${esc(m[day.ds])}</div>` : ''}</td>`).join('')}<td colspan="${nSum}" class="sum-first"></td></tr>`;
+  return `<tr class="ev-row"><td class="sticky ev-head" colspan="${SH.gcol || 1}">行事</td>${days.map(day => `<td class="ev-cell ${dcls(day)} ${SH.evDay === day.ds ? 'ev-sel' : ''}" onclick="openEventCell('${day.ds}')" title="押して行事を入力">${m[day.ds] ? `<div class="ev-txt">${esc(m[day.ds])}</div>` : ''}</td>`).join('')}${grp ? [["sg-off sum-first", "休み・出勤"], ["sg-pat sg-start", "番の回数"], ["sg-tot sg-start", "時間・換算"]].map(([c, l], i) => grp[i] ? `<td colspan="${grp[i]}" class="sg-lbl ${c}">${l}</td>` : "").join("") : `<td colspan="${nSum}" class="sum-first"></td>`}</tr>`;
 }
 function openEventCell(ds) { SH.sel = null; SH.selEnd = null; SH.evDay = ds; render(); setTimeout(() => { const t = document.getElementById('evText'); if (t) t.focus(); }, 0); }
 // 行事を入れる日：行事の行を選んでいればその日、マスを選んでいれば選んだ範囲の日

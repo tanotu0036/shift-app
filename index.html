@@ -6,7 +6,7 @@
 <title>保育園 シフト</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
-<script src="themes.js?v=152"></script>
+<script src="themes.js?v=155"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
@@ -361,6 +361,18 @@ textarea.input{min-height:90px;resize:vertical;line-height:1.6}
 .req-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--rd);vertical-align:middle}
 .sh-tbl td.cell .req-dot{position:absolute;top:2px;right:2px;width:5px;height:5px}
 .sh-tbl .sum{background:var(--bg2);font-weight:500;color:var(--tx)}
+.sh-tbl td.sum.sg-off{background:#F6F1E6}
+.sh-tbl td.sum.sg-pat{background:#fff}
+.sh-tbl td.sg-lbl{font-size:11px;font-weight:700;color:var(--tx2);vertical-align:bottom;text-align:center;padding-bottom:6px}
+.sh-tbl td.sg-lbl.sg-off{background:#F6F1E6}
+.sh-tbl td.sg-lbl.sg-tot{background:#EFF5EC}
+.sh-tbl td.sum.sg-tot{background:#EFF5EC}
+.sh-tbl .sum-h.sg-off{box-shadow:inset 0 4px 0 #D9C9A0}
+.sh-tbl .sum-h.sg-pat{box-shadow:inset 0 4px 0 #E8DFC9}
+.sh-tbl .sum-h.sg-tot{box-shadow:inset 0 4px 0 #A9C7A0}
+.sh-tbl .sg-start{border-left:2px solid #CFC6B0!important}
+.sh-tbl .sum .z{color:var(--tx3);font-weight:400}
+.sh-tbl td.sum.sg-tot{font-weight:700}
 .sh-tbl .sum-h{background:#fff!important;font-size:11px}
 .sh-tbl .sum-first{border-left:2px solid var(--gr-b)}
 .sh-tbl .bad{color:var(--rd);font-weight:700}
@@ -599,11 +611,11 @@ html.themed .tbl td.c-paid{color:var(--paid,#3E9B5F)}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=152"></script>
-<script src="mock.js?v=152"></script>
-<script src="api.js?v=152"></script>
-<script src="app.js?v=152"></script>
-<script src="shift.js?v=152"></script>
-<script src="rulespage.js?v=152"></script>
+<script src="rules.js?v=155"></script>
+<script src="mock.js?v=155"></script>
+<script src="api.js?v=155"></script>
+<script src="app.js?v=155"></script>
+<script src="shift.js?v=155"></script>
+<script src="rulespage.js?v=155"></script>
 </body>
 </html>
