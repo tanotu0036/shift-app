@@ -6,7 +6,7 @@
 <title>保育園 シフト</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
-<script src="themes.js?v=161"></script>
+<script src="themes.js?v=162"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
@@ -572,13 +572,15 @@ details[open] > summary .when-closed,details:not([open]) > summary .when-open{di
 }
 
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--tx);color:#fff;padding:10px 16px;border-radius:20px;font-size:13px;z-index:200;max-width:90%;text-align:center}
-.wish-warn{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:150;display:flex;align-items:center;gap:8px;background:#FFF8E1;border:1.5px solid #E8B84A;color:var(--tx);border-radius:var(--r);padding:8px 10px 8px 12px;box-shadow:0 6px 20px rgba(0,0,0,.18);max-width:min(720px,94vw);font-size:13px}
-.wish-warn>i{color:#C88A12;font-size:20px}
+.wish-warn{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:150;display:flex;align-items:center;gap:8px;background:#C8432B;border:2px solid #fff;color:#fff;border-radius:var(--r);padding:8px 10px 8px 12px;box-shadow:0 6px 20px rgba(0,0,0,.18);max-width:min(720px,94vw);font-size:13px}
+.wish-warn>i{color:#FFE08A;font-size:22px}
+.wish-warn.pop{animation:ww-in .4s ease-out}
+@keyframes ww-in{0%{transform:translateX(-50%) scale(.9);opacity:0}60%{transform:translateX(-50%) scale(1.04)}100%{transform:translateX(-50%) scale(1);opacity:1}}
 .ww-msg{flex:1;line-height:1.4}
-.ww-sub{display:block;font-size:11px;color:var(--tx2)}
+.ww-sub{display:block;font-size:11px;color:#FFE3DC}
 .wish-warn .ww-undo{background:#fff;border:1px solid var(--br2);color:var(--tx)}
-.wish-warn .ww-ok{background:var(--gr);color:#fff;border:none}
-.ww-x{background:none;border:none;color:var(--tx3);cursor:pointer;font-size:16px;padding:2px}
+.wish-warn .ww-ok{background:#FFE08A;color:#5A3A00;border:none;font-weight:700}
+.ww-x{background:none;border:none;color:#FFE3DC;cursor:pointer;font-size:16px;padding:2px}
 .wish-warn.top{bottom:auto;top:calc(var(--hdr-h) + 10px)}
 .pal-flag.consulted{background:var(--gr-l);color:var(--gr2)}
 .pal-flag.consulted a{color:var(--gr2);margin-left:4px}
@@ -622,11 +624,11 @@ html.themed .tbl td.c-paid{color:var(--paid,#3E9B5F)}
 </head>
 <body>
 <div id="app"></div>
-<script src="rules.js?v=161"></script>
-<script src="mock.js?v=161"></script>
-<script src="api.js?v=161"></script>
-<script src="app.js?v=161"></script>
-<script src="shift.js?v=161"></script>
-<script src="rulespage.js?v=161"></script>
+<script src="rules.js?v=162"></script>
+<script src="mock.js?v=162"></script>
+<script src="api.js?v=162"></script>
+<script src="app.js?v=162"></script>
+<script src="shift.js?v=162"></script>
+<script src="rulespage.js?v=162"></script>
 </body>
 </html>

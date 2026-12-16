@@ -401,7 +401,8 @@ function wishWarnHTML() {
   const [, mo, d] = w.ds.split('-').map(Number);
   const r = (SH.req[w.sid] || {})[w.ds];
   const wish = r ? (r.種別 === '番希望' ? r.値 + '番' : r.種別 === '時間希望' ? '時間 ' + r.値 : r.種別.replace(/希望$/, '')) : '';
-  return `<div class="wish-warn ${SH.sel ? 'top' : ''}"><i class="ti ti-alert-triangle"></i>
+  const pop = w.fresh; w.fresh = false;   // 出たときだけ動かす
+  return `<div class="wish-warn ${SH.sel ? 'top' : ''} ${pop ? 'pop' : ''}"><i class="ti ti-alert-triangle"></i>
     <div class="ww-msg"><b>${esc(st ? st.職員名 : '')}さん</b>の${mo}月${d}日の希望は「${esc(wish)}」です<span class="ww-sub">${esc(w.msg)}</span></div>
     <button class="btn btn-sm ww-undo" onclick="wishUndo()"><i class="ti ti-arrow-back-up"></i>元に戻す</button>
     <button class="btn btn-sm ww-ok" onclick="wishConsult('${w.sid}','${w.ds}', true)" title="本人と相談して決めたとき。赤い印が消えます"><i class="ti ti-message-check"></i>相談済みにする</button>
@@ -409,7 +410,7 @@ function wishWarnHTML() {
 }
 function wishCheck(sid, ds) {
   const now = wishFlags(sid, ds);
-  SH.wishWarn = now.length ? { sid, ds, msg: now[0] } : null;
+  SH.wishWarn = now.length ? { sid, ds, msg: now[0], fresh: true } : null;
 }
 function wishUndo() { SH.wishWarn = null; undoShift(); }
 // 相談済み：園のルールJSON「相談済み」に { '職員id|日付': true } で保存。4か月より前の分は消す
