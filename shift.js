@@ -619,8 +619,19 @@ async function changeMonthState(state) {
     m.状態 = state;
     const bm = S.boot.months.find(x => x.年月 === m.年月); if (bm) bm.状態 = state;
     toast(`「${state}」にしました`);
-  } catch (e) { handleError(e); }
+  } catch (e) { handleError(e); render(); return; }
   render();
+  // 希望受付中に戻したのに締切日を過ぎている：職員は入力できないので、締切日を延ばすか聞いて「月の設定」を開く
+  if (state === '希望受付中' && m.希望締切) {
+    const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    if (m.希望締切 < today) {
+      const [, mo, d] = m.希望締切.split('-').map(Number);
+      if (confirm(`希望の締切日（${mo}月${d}日）を過ぎているので、このままでは職員は希望を入力できません。\n締切日を延ばしますか？（「月の設定」の画面を開きます）`)) {
+        openMonthSheet(m.年月);
+        setTimeout(() => { const el = document.getElementById('m_dl'); if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); } }, 100);
+      }
+    }
+  }
 }
 
 function jumpIssue(i) {

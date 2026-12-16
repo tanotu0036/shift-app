@@ -1319,7 +1319,11 @@ async function saveMonthForm() {
   const body = { 園: S.garden, 年月: $('#m_ym').value, 公休数: $('#m_kyu').value, 状態: $('#m_state').value, 希望締切: $('#m_dl').value };
   if (!/^\d{4}-\d{2}$/.test(body.年月)) { toast('年月を入力してください'); return; }
   $('#monthSave').disabled = true;
-  try { await MonthAPI.save(body); S.sheet = null; toast('保存しました'); await loadBoot(); }
+  try {
+    await MonthAPI.save(body); S.sheet = null; toast('保存しました');
+    if (typeof SH !== 'undefined' && SH.data && SH.data.month && SH.data.month.年月 === body.年月) Object.assign(SH.data.month, { 公休数: body.公休数, 状態: body.状態, 希望締切: body.希望締切 });
+    await loadBoot();
+  }
   catch (e) { handleError(e); const b = $('#monthSave'); if (b) b.disabled = false; }
 }
 
