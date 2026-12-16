@@ -385,10 +385,7 @@ function applySel(fn, advance) {
   cells.forEach(x => putCell(x.sid, x.ds, fn((SH.cells[x.sid] || {})[x.ds], x)));
   reEval();
   // 1マスだけ自分で入れて、希望と合わなくなったとき：下にお知らせ（元に戻す／相談済みにする）
-  if (one) {
-    const now = wishFlags(one.sid, one.ds);
-    if (now.length) SH.wishWarn = { sid: one.sid, ds: one.ds, msg: now[0] };
-  }
+  if (one) wishCheck(one.sid, one.ds);
   if (advance && !isMulti()) advanceSel(); else render();
 }
 // ---------- 希望とちがう内容を入れたときのお知らせ ----------
@@ -409,6 +406,10 @@ function wishWarnHTML() {
     <button class="btn btn-sm ww-undo" onclick="wishUndo()"><i class="ti ti-arrow-back-up"></i>元に戻す</button>
     <button class="btn btn-sm ww-ok" onclick="wishConsult('${w.sid}','${w.ds}', true)" title="本人と相談して決めたとき。赤い印が消えます"><i class="ti ti-message-check"></i>相談済みにする</button>
     <button class="ww-x" onclick="SH.wishWarn=null;render()" title="閉じる"><i class="ti ti-x"></i></button></div>`;
+}
+function wishCheck(sid, ds) {
+  const now = wishFlags(sid, ds);
+  SH.wishWarn = now.length ? { sid, ds, msg: now[0] } : null;
 }
 function wishUndo() { SH.wishWarn = null; undoShift(); }
 // 相談済み：園のルールJSON「相談済み」に { '職員id|日付': true } で保存。4か月より前の分は消す
@@ -559,7 +560,7 @@ function keyType(k) {
         if (symValid(t)) {
           pushUndo();
           putCell(SH.buf.sid, SH.buf.ds, { 記号: t, 調整: '' });
-          reEval(); render();
+          reEval(); wishCheck(SH.buf.sid, SH.buf.ds); render();
         }
         return true;
       }
@@ -575,7 +576,7 @@ function keyType(k) {
     if (isMulti()) { SH.buf = null; setSym(t, false); return true; }
     pushUndo();
     putCell(target.sid, target.ds, { 記号: t, 調整: '' });
-    reEval();
+    reEval(); wishCheck(target.sid, target.ds);
     SH.buf = { text: t, sid: target.sid, ds: target.ds, at: now };
     advanceSel();
   } else {
