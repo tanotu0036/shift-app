@@ -221,8 +221,9 @@ function render() {
     case 'settings': body = settingsHTML(); break;
     case 'shift':    body = shiftHTML(); break;
     case 'rules':    body = rulesPageHTML(); break;
+    case 'months':   body = monthsHTML(); break;
   }
-  const titles = { request: 'シフト希望', overview: '希望一覧', staff: '職員', settings: '設定', shift: 'シフト表', rules: 'シフト作成ルール' };
+  const titles = { request: 'シフト希望', overview: '希望一覧', staff: '職員', settings: '設定', shift: 'シフト表', rules: 'シフト作成ルール', months: '月の設定' };
   app.classList.toggle('wide', S.nav === 'shift' || S.nav === 'rules');
   app.classList.add('in');
   app.classList.toggle('no-nav', !isCreator());   // 職員は希望を出すだけなので、下のタブは出さない
@@ -255,7 +256,7 @@ function hdrHTML(title) {
 function navHTML() {
   if (!isCreator()) return '';
   const items = [['request', 'ti-calendar-heart', '希望提出']];
-  if (isCreator()) items.push(['overview', 'ti-table', '希望一覧'], ['shift', 'ti-calendar-stats', 'シフト表'], ['staff', 'ti-users', '職員'], ['rules', 'ti-adjustments', 'ルール']);
+  if (isCreator()) items.push(['months', 'ti-calendar-cog', '月の設定'], ['overview', 'ti-table', '希望一覧'], ['shift', 'ti-calendar-stats', 'シフト表'], ['staff', 'ti-users', '職員'], ['rules', 'ti-adjustments', 'ルール']);
   items.push(['settings', 'ti-settings', '設定']);
   return `<div class="bottom-nav">${items.map(([k, ic, l]) =>
     `<button class="nav-btn ${S.nav === k ? 'active' : ''}" onclick="go('${k}')"><i class="ti ${ic}"></i>${l}</button>`).join('')}</div>`;
@@ -562,7 +563,7 @@ function ovMatrix() {
 
 function overviewHTML() {
   const months = S.boot.months.slice().sort((a, b) => a.年月 < b.年月 ? -1 : 1);
-  if (!months.length) return `<div class="empty">月がまだ登録されていません。設定タブの「月の設定」で追加してください。</div>`;
+  if (!months.length) return `<div class="empty">月がまだ登録されていません。左のメニューの「月の設定」で追加してください。</div>`;
   const chips = months.map(m => `<button class="chip ${m.年月 === S.ov.month ? 'on' : ''}" onclick="ovPickMonth('${m.年月}')">${ymLabel(m.年月)} <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(m.状態)}</span></button>`).join('');
   const d = S.ov.data;
   if (!d) return `<div class="section"><div class="chips">${chips}</div></div><div class="loading"><i class="ti ti-loader-2"></i>読み込み中…</div>`;
@@ -1225,20 +1226,9 @@ function settingsHTML() {
     </div>`;
 
   if (isCreator()) {
-    const allMonths = S.boot.months.slice().sort((a, b) => a.年月 < b.年月 ? 1 : -1);
-    // 月が増えても下の欄が埋もれないように、新しい3か月だけ出す（残りはボタンで開く）
-    const MONTH_SHOW = 3, hidden = Math.max(0, allMonths.length - MONTH_SHOW);
-    const months = S.showAllMonths ? allMonths : allMonths.slice(0, MONTH_SHOW);
-    html += `<div class="section" style="display:flex;justify-content:space-between;align-items:center">
-        <div class="section-title" style="margin:0"><i class="ti ti-calendar-cog"></i>月の設定（${esc(S.garden)}）</div>
-        <button class="btn btn-primary btn-sm" onclick="openMonthSheet('')"><i class="ti ti-plus"></i>月を追加</button></div>
-      <div class="card">${months.map(m => `<div class="row tap" onclick="openMonthSheet('${m.年月}')">
-          <div class="row-main"><div class="row-title">${ymLabel(m.年月)}</div>
-          <div class="row-sub">公休 ${esc(m.公休数 || '-')}日${m.希望締切 ? '・締切 ' + fmtMD(m.希望締切) : ''}</div></div>
-          <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(m.状態)}</span><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`).join('')
-        || '<div class="empty">まだありません</div>'}
-        ${hidden ? `<div class="row tap more-months" onclick="S.showAllMonths=!S.showAllMonths;render()"><div class="row-main"><div class="row-title">${S.showAllMonths ? '古い月をたたむ' : `古い月も表示する（${hidden}か月）`}</div></div><i class="ti ti-chevron-${S.showAllMonths ? 'up' : 'down'}" style="color:var(--tx3)"></i></div>` : ''}</div>
-      <div class="note" style="padding:0 14px 4px">状態を「希望受付中」にすると、職員が希望を提出できるようになります。締切を過ぎるか「作成中」「確定」にすると、職員は変更できなくなります（作成者は代理入力で変更できます）。「確定」にすると、職員が自分のシフトを見られるようになります。</div>
+    html += `<div class="section"><div class="section-title"><i class="ti ti-calendar-cog"></i>月の設定（${esc(S.garden)}）</div></div>
+      <div class="card"><div class="row tap" onclick="go('months')"><div class="row-main"><div class="row-title">月の追加・公休数・希望の締切日・状態</div>
+        <div class="row-sub">左のメニュー（スマホは下のタブ）の「月の設定」から開けます</div></div><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div></div>
 
       <div class="section"><div class="section-title"><i class="ti ti-adjustments"></i>シフト作成ルール（${esc(S.garden)}）</div></div>
       <div class="card"><div class="row tap" onclick="go('rules')"><div class="row-main"><div class="row-title">開所時間・配置基準・早番遅番・休憩・園児数・細かいルール</div>
@@ -1291,6 +1281,24 @@ async function savePin() {
 }
 
 // ---------- 月の設定 ----------
+// 月の設定の画面（左のメニュー「月の設定」。作成者だけ）
+function monthsHTML() {
+    const allMonths = S.boot.months.slice().sort((a, b) => a.年月 < b.年月 ? 1 : -1);
+    // 月が増えても下の欄が埋もれないように、新しい3か月だけ出す（残りはボタンで開く）
+    const MONTH_SHOW = 3, hidden = Math.max(0, allMonths.length - MONTH_SHOW);
+    const months = S.showAllMonths ? allMonths : allMonths.slice(0, MONTH_SHOW);
+    return `<div class="page-narrow"><div class="section" style="display:flex;justify-content:space-between;align-items:center">
+        <div class="section-title" style="margin:0"><i class="ti ti-calendar-cog"></i>月の設定（${esc(S.garden)}）</div>
+        <button class="btn btn-primary btn-sm" onclick="openMonthSheet('')"><i class="ti ti-plus"></i>月を追加</button></div>
+      <div class="card">${months.map(m => `<div class="row tap" onclick="openMonthSheet('${m.年月}')">
+          <div class="row-main"><div class="row-title">${ymLabel(m.年月)}</div>
+          <div class="row-sub">公休 ${esc(m.公休数 || '-')}日${m.希望締切 ? '・締切 ' + fmtMD(m.希望締切) : ''}</div></div>
+          <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(m.状態)}</span><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`).join('')
+        || '<div class="empty">まだありません</div>'}
+        ${hidden ? `<div class="row tap more-months" onclick="S.showAllMonths=!S.showAllMonths;render()"><div class="row-main"><div class="row-title">${S.showAllMonths ? '古い月をたたむ' : `古い月も表示する（${hidden}か月）`}</div></div><i class="ti ti-chevron-${S.showAllMonths ? 'up' : 'down'}" style="color:var(--tx3)"></i></div>` : ''}</div>
+      <div class="note" style="padding:0 14px 4px">状態を「希望受付中」にすると、職員が希望を提出できるようになります。締切を過ぎるか「作成中」「確定」にすると、職員は変更できなくなります（作成者は代理入力で変更できます）。「確定」にすると、職員が自分のシフトを見られるようになります。</div></div>`;
+}
+
 function openMonthSheet(ym) {
   let m = ym ? S.boot.months.find(x => x.年月 === ym) : null;
   if (!m) {
