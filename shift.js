@@ -403,9 +403,9 @@ function wishWarnHTML() {
   const wish = r ? (r.種別 === '番希望' ? r.値 + '番' : r.種別 === '時間希望' ? '時間 ' + r.値 : r.種別.replace(/希望$/, '')) : '';
   const pop = w.fresh; w.fresh = false;   // 出たときだけ動かす
   return `<div class="wish-warn ${SH.sel ? 'top' : ''} ${pop ? 'pop' : ''}"><i class="ti ti-alert-triangle"></i>
-    <div class="ww-msg"><b>${esc(st ? st.職員名 : '')}さん</b>の${mo}月${d}日の希望は「${esc(wish)}」です<span class="ww-sub">${esc(w.msg)}</span></div>
+    <div class="ww-msg"><b>${esc(st ? st.職員名 : '')}さん</b>の${mo}月${d}日の希望は「${esc(wish)}」です<span class="ww-sub">本人と話して決めたなら「このままでOK」で、赤い印が消えます</span></div>
     <button class="btn btn-sm ww-undo" onclick="wishUndo()"><i class="ti ti-arrow-back-up"></i>元に戻す</button>
-    <button class="btn btn-sm ww-ok" onclick="wishConsult('${w.sid}','${w.ds}', true)" title="本人と相談して決めたとき。赤い印が消えます"><i class="ti ti-message-check"></i>相談済みにする</button>
+    <button class="btn btn-sm ww-ok" onclick="wishConsult('${w.sid}','${w.ds}', true)" title="本人と相談して決めたとき。希望とちがっても、赤い印（エラー）を出さないようにします"><i class="ti ti-check"></i>このままでOK</button>
     <button class="ww-x" onclick="SH.wishWarn=null;render()" title="閉じる"><i class="ti ti-x"></i></button></div>`;
 }
 function wishCheck(sid, ds) {
@@ -420,7 +420,7 @@ async function wishConsult(sid, ds, on) {
   Object.keys(consultedMap()).forEach(k => { if (k.split('|')[1] >= cutoff) m[k] = true; });
   if (on) m[sid + '|' + ds] = true; else delete m[sid + '|' + ds];
   SH.wishWarn = null;
-  await saveRulesPatch({ 相談済み: m }, on ? '相談済みにしました' : '相談済みを外しました');
+  await saveRulesPatch({ 相談済み: m }, on ? 'このままでOKにしました（赤い印を消しました）' : 'OKを外しました');
   reEval(); render();
 }
 
@@ -501,7 +501,7 @@ function paletteHTML() {
   return `<div class="palette">
     <div class="pal-head">${title} ${reqTxt}
       ${flags.map(f => `<span class="pal-flag ${f.level}">${esc(f.msg)}</span>`).join('')}
-      ${!isMulti() && isConsulted(sel.sid, sel.ds) ? `<span class="pal-flag consulted"><i class="ti ti-message-check"></i>希望とちがうのは相談済み <a href="javascript:void 0" onclick="wishConsult('${sel.sid}','${sel.ds}', false)">外す</a></span>` : ''}
+      ${!isMulti() && isConsulted(sel.sid, sel.ds) ? `<span class="pal-flag consulted"><i class="ti ti-message-check"></i>希望とちがうがOK（相談済み） <a href="javascript:void 0" onclick="wishConsult('${sel.sid}','${sel.ds}', false)">外す</a></span>` : ''}
       <span class="sh-spacer"></span>
       <button class="btn btn-ghost btn-sm pal-edit" onclick="openPalEdit()" title="番・行事・色・調整のボタンをまとめて編集"><i class="ti ti-pencil"></i>編集</button>
       <button class="sheet-x" onclick="undoShift()" title="元に戻す（Ctrl+Z）"><i class="ti ti-arrow-back-up"></i></button>
