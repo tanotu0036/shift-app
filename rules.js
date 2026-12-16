@@ -494,7 +494,11 @@ const ShiftRules = (() => {
       const target = offTarget(ctx, sid, days);
       sum.offTarget = target;
       const fixedDays = days.length - target;
-      sum.fte = fixedDays > 0 ? sum.hours / (fixedDays * 8) : null;
+      // 常勤換算：有給の日は出勤あつかい（その人のその月の1日あたりの勤務時間、なければ8時間を足す）
+      const workDays = Object.values(sum.perPat).reduce((a, b) => a + b, 0);
+      const paidH = sum.paid * (workDays ? Math.min(8, sum.hours / workDays) : 8);
+      sum.fteHours = sum.hours + paidH;
+      sum.fte = fixedDays > 0 ? sum.fteHours / (fixedDays * 8) : null;
       if (c.時給) sum.salary = Math.round(sum.hours * Number(c.時給));
 
       const name = st.職員名;
