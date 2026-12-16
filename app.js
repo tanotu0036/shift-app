@@ -101,7 +101,7 @@ async function loadBoot() {
     if (!S.navInit) { S.navInit = true; S.nav = isCreator() ? 'shift' : 'request'; }
     if (!isCreator()) S.nav = S.nav === 'settings' ? 'settings' : 'request';
     if (S.nav === 'request') await loadRequests();
-    else if (S.nav === 'overview') await loadOverview();
+    else if (S.nav === 'overview' || S.nav === 'months') await loadOverview();
     else if (S.nav === 'shift') await loadShift();
     else if (S.nav === 'rules') loadRulesPage();
     else render();
@@ -192,7 +192,7 @@ function go(nav) {
   }
   S.nav = nav;
   if (nav === 'request') loadRequests();
-  else if (nav === 'overview') loadOverview();
+  else if (nav === 'overview' || nav === 'months') loadOverview();
   else if (nav === 'shift') loadShift();
   else if (nav === 'rules') loadRulesPage();
   else render();
@@ -255,11 +255,11 @@ function hdrHTML(title) {
 
 function navHTML() {
   if (!isCreator()) return '';
-  const items = [['request', 'ti-calendar-heart', '希望提出']];
-  if (isCreator()) items.push(['months', 'ti-calendar-cog', '月の設定'], ['overview', 'ti-table', '希望一覧'], ['shift', 'ti-calendar-stats', 'シフト表'], ['staff', 'ti-users', '職員'], ['rules', 'ti-adjustments', 'ルール']);
-  items.push(['settings', 'ti-settings', '設定']);
-  return `<div class="bottom-nav">${items.map(([k, ic, l]) =>
-    `<button class="nav-btn ${S.nav === k ? 'active' : ''}" onclick="go('${k}')"><i class="ti ${ic}"></i>${l}</button>`).join('')}</div>`;
+  // 上：シフトづくり（月の設定→希望提出→シフト表）、下：設定（職員・ルール・設定）
+  const work = [['months', 'ti-calendar-cog', '月の設定'], ['request', 'ti-calendar-heart', '希望提出'], ['shift', 'ti-calendar-stats', 'シフト表']];
+  const cfg = [['staff', 'ti-users', '職員'], ['rules', 'ti-adjustments', 'ルール'], ['settings', 'ti-settings', '設定']];
+  const btn = ([k, ic, l], cls) => `<button class="nav-btn ${cls} ${S.nav === k ? 'active' : ''}" onclick="go('${k}')"><i class="ti ${ic}"></i>${l}</button>`;
+  return `<div class="bottom-nav">${work.map(x => btn(x, '')).join('')}<div class="nav-sep"><span><i class="ti ti-settings-2"></i>設定</span></div>${cfg.map(x => btn(x, 'nav-cfg')).join('')}</div>`;
 }
 
 // ---------- ログイン画面 ----------
@@ -559,6 +559,43 @@ function ovMatrix() {
   d.requests.forEach(r => { (byStaff[r.職員id] = byStaff[r.職員id] || {})[r.日付] = r; });
   const cm = {}; d.comments.forEach(c => cm[c.職員id] = c);
   return { byStaff, cm, n: daysIn(ym) };
+}
+
+// 月の設定のページの下：希望の提出状況（提出済み・未提出・代理入力・依頼文・Excel/CSV）。希望の中身はシフト表で見る
+function ovStatusHTML() {
+  const months = S.boot.months.slice().sort((a, b) => a.年月 < b.年月 ? -1 : 1);
+  if (!months.length) return '';
+  const chips = months.slice(-4).map(m => `<button class="chip chip-sm ${m.年月 === S.ov.month ? 'on' : ''}" onclick="ovPickMonth('${m.年月}')">${ymLabel(m.年月)}</button>`).join('');
+  const head = `<div class="section" style="margin-top:18px"><div class="section-title"><i class="ti ti-inbox"></i>希望の提出状況</div><div class="chips" style="margin-top:6px">${chips}</div></div>`;
+  const d = S.ov.data;
+  if (!d) return head + `<div class="loading"><i class="ti ti-loader-2"></i>読み込み中…</div>`;
+  const { byStaff, cm } = ovMatrix();
+  const kyu = Number((d.month || {}).公休数) || 0;
+  const staff = d.staff;
+  const submitted = staff.filter(s => cm[s.id]).length;
+  const unsub = staff.filter(s => !cm[s.id]).map(s => esc(s.職員名)).join('、');
+  const rows = staff.map(s => {
+    const reqs = Object.values(byStaff[s.id] || {});
+    const off = reqs.filter(r => r.種別 === '休み希望').length, paid = reqs.filter(r => r.種別 === '有給希望').length;
+    const c = cm[s.id];
+    return `<div class="row tap" onclick="ovProxy('${esc(s.id)}')" title="押すと、この人の希望を代理入力します">
+      <div class="row-main"><div class="row-title">${esc(s.職員名)}${c && c.コメント ? ' <i class="ti ti-message" style="color:var(--gd)" title="希望・連絡あり"></i>' : ''}</div>
+        <div class="row-sub">${c ? '提出 ' + fmtDateTime(c.提出日時) : '<span style="color:var(--rd);font-weight:700">未提出</span>'}　休み希望 <span class="${kyu && off > kyu ? 'bad' : ''}">${off}</span>日・有給 ${paid}日</div></div>
+      <span class="muted" style="font-size:12px">代理入力</span><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`;
+  }).join('');
+  return head + `<div class="summary">
+      <div class="sum-box"><div class="sum-n">${submitted}<span style="font-size:12px">/${staff.length}</span></div><div class="sum-l">提出済み</div></div>
+      <div class="sum-box"><div class="sum-n">${kyu || '-'}</div><div class="sum-l">公休数</div></div>
+      <div class="sum-box"><div class="sum-n" style="font-size:13px;padding-top:4px">${d.month && d.month.希望締切 ? fmtMD(d.month.希望締切) : '-'}</div><div class="sum-l">締切</div></div>
+    </div>
+    ${unsub ? `<div class="alert alert-warn"><i class="ti ti-alert-triangle"></i><div>未提出：${unsub}</div></div>` : ''}
+    <div class="btn-row" style="margin:6px 0 10px">
+      <button class="btn btn-green btn-sm" onclick="openRequestMsg()"><i class="ti ti-message-2"></i>Chatwork用の依頼文</button>
+      <button class="btn btn-ghost btn-sm" onclick="copyForExcel()"><i class="ti ti-clipboard-copy"></i>希望をExcel用にコピー</button>
+      <button class="btn btn-ghost btn-sm" onclick="downloadCSV()"><i class="ti ti-download"></i>希望のCSV</button>
+    </div>
+    <div class="card">${rows || '<div class="empty">職員がいません</div>'}</div>
+    <div class="note" style="padding:4px 14px">名前を押すと、その人の希望を代理入力できます。${kyu ? `休み希望が公休数（${kyu}日）より多い人は、数が赤くなります。` : ''}希望の中身は「シフト表」で見られます。</div>`;
 }
 
 function overviewHTML() {
@@ -867,7 +904,7 @@ function staffHTML() {
     ${!sel && noPin.length ? `<div class="alert alert-warn"><i class="ti ti-key"></i><div style="flex:1">PINが未設定の職員が<b>${noPin.length}人</b>います。このままではログインできません。
       <div style="margin-top:6px"><button class="btn btn-primary btn-sm" onclick="bulkInitPin()"><i class="ti ti-key"></i>初期PINをまとめて設定</button></div></div></div>` : ''}
     <div class="card">${rows || '<div class="empty">まだ登録されていません</div>'}</div>
-    <div class="note" style="padding:0 14px">並び順は、希望一覧と「Excel貼り付け用にコピー」の行の順番になります。勤務表の行の順番と合わせてください。</div>
+    <div class="note" style="padding:0 14px">並び順は、シフト表・希望の提出状況と「Excel用にコピー」の行の順番になります。勤務表の行の順番と合わせてください。</div>
   </div>`;
 }
 
@@ -1121,7 +1158,7 @@ function staffSheetHTML() {
       <div class="field"><label>配置基準での数え方（職種と加算から自動）</label><div class="place-label" id="placeLabel">${esc(placeLabel(staffPlaceNow(s.職種名 || '保育士')))}</div></div>
     </div>
     <label class="leave-check"><input type="checkbox" ${S.sheet.leave ? 'checked' : ''} onchange="S.sheet.leave=this.checked">
-      <span><b>休職中</b>（産休・育休など）<br><span class="muted" style="font-size:12px">シフト表・希望一覧・ルールの「個人」に出しません。戻ってきたらチェックを外してください。</span></span></label>
+      <span><b>休職中</b>（産休・育休など）<br><span class="muted" style="font-size:12px">シフト表・希望の提出状況・ルールの「個人」に出しません。戻ってきたらチェックを外してください。</span></span></label>
     <div class="field kasan-field"><label>加算（あてはまるものをすべて）</label>${kasanChips(S.sheet.kasan, (i) => `staffKasanToggle(this, ${i})`)}
       <div class="note" style="margin-top:4px"><b>加算に入る職員は、配置基準の人数に数えません。</b>シフト表の判定・自動作成でも、保育従事者として数えずに組みます。</div></div>
     ${staffKidsHTML()}
@@ -1238,7 +1275,7 @@ function settingsHTML() {
       <div class="section"><div class="section-title"><i class="ti ti-shield-lock"></i>権限のちがい</div></div>
       <div class="card role-help">
         <div class="row"><div class="row-main"><div class="row-title">職員</div><div class="row-sub">希望提出（自分の希望の入力と、確定した自分のシフトを見る）と、設定（PINの変更・週の始まり・アプリの色）だけ使えます。ほかの職員の希望・シフト・個人条件は見られません。</div></div></div>
-        <div class="row"><div class="row-main"><div class="row-title">作成者</div><div class="row-sub">メニュー（希望提出・希望一覧・シフト表・職員・ルール・設定）をすべて使えます。</div></div></div>
+        <div class="row"><div class="row-main"><div class="row-title">作成者</div><div class="row-sub">メニュー（月の設定・希望提出・シフト表・職員・ルール・設定）をすべて使えます。</div></div></div>
         <div class="row"><div class="row-main"><div class="row-title">管理者</div><div class="row-sub">作成者のできることに加えて、ほかの人を管理者にしたり、管理者のPINをリセットしたり、管理者を削除したりできます。</div></div></div>
       </div>
       <div class="note" style="padding:0 14px 4px">権限は、職員タブで各職員を開いて変えられます。</div>`;
@@ -1296,7 +1333,8 @@ function monthsHTML() {
           <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(m.状態)}</span><i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`).join('')
         || '<div class="empty">まだありません</div>'}
         ${hidden ? `<div class="row tap more-months" onclick="S.showAllMonths=!S.showAllMonths;render()"><div class="row-main"><div class="row-title">${S.showAllMonths ? '古い月をたたむ' : `古い月も表示する（${hidden}か月）`}</div></div><i class="ti ti-chevron-${S.showAllMonths ? 'up' : 'down'}" style="color:var(--tx3)"></i></div>` : ''}</div>
-      <div class="note" style="padding:0 14px 4px">状態を「希望受付中」にすると、職員が希望を提出できるようになります。締切を過ぎるか「作成中」「確定」にすると、職員は変更できなくなります（作成者は代理入力で変更できます）。「確定」にすると、職員が自分のシフトを見られるようになります。</div></div>`;
+      <div class="note" style="padding:0 14px 4px">状態を「希望受付中」にすると、職員が希望を提出できるようになります。締切を過ぎるか「作成中」「確定」にすると、職員は変更できなくなります（作成者は代理入力で変更できます）。「確定」にすると、職員が自分のシフトを見られるようになります。</div>
+    ${ovStatusHTML()}</div>`;
 }
 
 function openMonthSheet(ym) {
