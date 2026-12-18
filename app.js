@@ -117,8 +117,11 @@ async function loadBoot() {
 function pickDefaultMonth() {
   const months = S.boot.months;
   const open = months.filter(m => m.状態 === '希望受付中').sort((a, b) => a.年月 < b.年月 ? -1 : 1);
+  const lastDone = months.filter(m => m.状態 === '確定').map(m => m.年月).sort().pop();
   const def = (open[0] || months[0] || {}).年月 || '';
-  if (!months.some(m => m.年月 === S.req.month)) S.req.month = def;
+  // 希望提出のページ：受付中の月がなければ、確定・公開のいちばん新しい月
+  const reqOk = ym => months.some(m => m.年月 === ym && (m.状態 === '希望受付中' || m.年月 === lastDone));
+  if (!reqOk(S.req.month)) S.req.month = (open[0] || {}).年月 || lastDone || '';
   if (!months.some(m => m.年月 === S.ov.month)) S.ov.month = def;
 }
 
@@ -331,9 +334,13 @@ function requestHTML() {
   const R = S.req;
   const months = S.boot.months;
   if (!months.length) {
-    return `<div class="page-narrow"><div class="empty"><i class="ti ti-calendar-off" style="font-size:32px"></i><br>受付中の月はまだありません。<br>${isCreator() ? '設定タブの「月の設定」で受付を始めてください。' : '受付が始まるまでお待ちください。'}</div></div>`;
+    return `<div class="page-narrow"><div class="empty"><i class="ti ti-calendar-off" style="font-size:32px"></i><br>受付中の月はまだありません。<br>${isCreator() ? '左のメニューの「月の設定」で受付を始めてください。' : '受付が始まるまでお待ちください。'}</div></div>`;
   }
-  const monthChips = months.slice().sort((a, b) => a.年月 < b.年月 ? -1 : 1).map(m =>
+  // 出す月：希望受付中の月 ＋ 確定・公開のいちばん新しい月（自分のシフトを見る用）＋ いま選んでいる月（代理入力で開いたときなど）
+  const lastDone = months.filter(m => m.状態 === '確定').map(m => m.年月).sort().pop();
+  const shown = months.filter(m => m.状態 === '希望受付中' || m.年月 === lastDone || m.年月 === R.month);
+  if (!shown.length) return `<div class="page-narrow"><div class="empty"><i class="ti ti-calendar-off" style="font-size:32px"></i><br>いま希望を受け付けている月はありません。${isCreator() ? '<br>左のメニューの「月の設定」で「希望受付中」にしてください。' : ''}</div></div>`;
+  const monthChips = shown.slice().sort((a, b) => a.年月 < b.年月 ? -1 : 1).map(m =>
     `<button class="chip ${m.年月 === R.month ? 'on' : ''}" onclick="reqPickMonth('${m.年月}')">${ymLabel(m.年月)} <span class="badge ${STATE_BADGE[m.状態] || 'b-prep'}">${esc(stateLabel(m.状態))}</span></button>`).join('');
 
   const proxy = isCreator() ? `<div class="field" style="margin:8px 0 0"><label>だれの希望を入力しますか</label>
