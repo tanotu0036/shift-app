@@ -121,7 +121,8 @@ function pickDefaultMonth() {
   const def = (open[0] || months[0] || {}).年月 || '';
   // 希望提出のページ：受付中の月がなければ、確定・公開のいちばん新しい月
   const reqOk = ym => months.some(m => m.年月 === ym && (m.状態 === '希望受付中' || m.状態 === '作成中' || m.年月 === lastDone));
-  if (!reqOk(S.req.month)) S.req.month = (open[0] || {}).年月 || lastDone || '';
+  const making = months.filter(m => m.状態 === '作成中').map(m => m.年月).sort().pop();
+  if (!reqOk(S.req.month)) S.req.month = (open[0] || {}).年月 || making || lastDone || '';
   if (!months.some(m => m.年月 === S.ov.month)) S.ov.month = def;
 }
 
@@ -350,7 +351,8 @@ function requestHTML() {
     </select></div>` : '';
 
   let body;
-  if (!R.data) body = `<div class="loading"><i class="ti ti-loader-2"></i>読み込み中…</div>`;
+  if (!R.month) body = `<div class="empty">上の月を選んでください</div>`;
+  else if (!R.data) body = `<div class="loading"><i class="ti ti-loader-2"></i>読み込み中…</div>`;
   else body = requestBodyHTML();
 
   return `<div class="page-narrow">
