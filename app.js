@@ -156,7 +156,7 @@ async function doLogin() {
     S.navInit = false;
     await loadBoot();
     // 初期のパスワード（0000）のままなら、変更をすすめる（ログインのたびに出る）
-    if (/^0+$/.test(pin)) { S.sheet = { type: 'pin', first: true, old: pin }; render(); }   // 0000・000000（最初の管理者）など
+    if (/^0+$/.test(pin)) { S.sheet = { type: 'pin', first: true, lock: true, old: pin }; render(); }   // 0000・000000（最初の管理者）など
   } catch (e) {
     S.login.busy = false; S.login.error = e.message; render();
   }
@@ -287,6 +287,7 @@ function loginHTML() {
       <div class="card card-pad" style="margin:14px 0 0">
         <div style="font-size:16px;font-weight:700;margin-bottom:12px">${esc(L.staff.職員名)} さん</div>
         <div class="field"><label>パスワード（4〜8桁の数字）</label>
+          <div class="muted" style="margin:-2px 0 6px;font-size:12px">※初期設定は「0000」です。初回ログイン後、自分の番号に変更します。</div>
           <input id="pin" class="input pin-input" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8"
             onkeydown="if(event.key==='Enter')doLogin()"></div>
         ${L.error ? `<div class="alert alert-err" style="margin:0 0 10px"><i class="ti ti-alert-circle"></i>${esc(L.error)}</div>` : ''}
@@ -1300,8 +1301,14 @@ const FIRST_PASSWORD = '0000';   // 初めに配るパスワード。これで�
 function openPinSheet() { S.sheet = { type: 'pin' }; render(); }
 function pinSheetHTML() {
   const first = S.sheet.first;
-  return `<div class="sheet-h"><h3>${first ? 'パスワードを変更してください' : 'パスワードの変更'}</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
-    ${first ? `<div class="alert alert-warn"><i class="ti ti-key"></i><div>パスワードが初めの「${esc(S.sheet.old || FIRST_PASSWORD)}」のままです。ほかの人にログインされないように、<b>自分だけのパスワード</b>に変えてください。<br><span class="muted">あとで変えるときは、×で閉じて${isCreator() ? "左のメニューの「設定」" : "右上の「色・設定」"}→「パスワードを変更する」からできます。</span></div></div>` : ''}
+  if (first) return `<div class="sheet-h"><h3>はじめに、自分のパスワードを決めてください</h3></div>
+    <div class="note" style="margin-bottom:10px">初期パスワード（${esc(S.sheet.old || FIRST_PASSWORD)}）は今回だけ使います。次回からは、ここで決めた番号でログインします。</div>
+    <input type="hidden" id="p_old" value="${esc(S.sheet.old || FIRST_PASSWORD)}">
+    <div class="field"><label>新しいパスワード（4〜8桁の数字）</label><input class="input pin-input" id="p_new" type="password" inputmode="numeric" maxlength="8"></div>
+    <div class="field"><label>新しいパスワード（確認）</label><input class="input pin-input" id="p_new2" type="password" inputmode="numeric" maxlength="8"></div>
+    <div class="note" style="margin-bottom:12px">誕生日や「1234」など、他の人に推測されやすい番号は避けてください。忘れたときは、主任・園長にリセットしてもらってください。</div>
+    <button class="btn btn-green btn-block" id="pinSave" onclick="savePin()"><i class="ti ti-check"></i>パスワードを変更して進む</button>`;
+  return `<div class="sheet-h"><h3>パスワードの変更</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
     <div class="field" ${first ? 'style="display:none"' : ''}><label>今のパスワード</label><input class="input pin-input" id="p_old" type="password" inputmode="numeric" maxlength="8" value="${first ? esc(S.sheet.old || FIRST_PASSWORD) : ''}"></div>
     <div class="field"><label>新しいパスワード（4〜8桁の数字）</label><input class="input pin-input" id="p_new" type="password" inputmode="numeric" maxlength="8"></div>
     <div class="field"><label>新しいパスワード（確認）</label><input class="input pin-input" id="p_new2" type="password" inputmode="numeric" maxlength="8"></div>
@@ -1478,7 +1485,7 @@ function sheetHTML() {
   const wide = ['daydetail', 'cond', 'staff', 'gen', 'staffcsv', 'groups', 'paledit'].includes(S.sheet.type) ? ' sheet-wide' : '';
   return `<div class="overlay" onclick="if(event.target===this)closeSheet()"><div class="sheet${wide}">${inner}</div></div>`;
 }
-function closeSheet() { S.sheet = null; render(); }
+function closeSheet() { if (S.sheet && S.sheet.lock) return; S.sheet = null; render(); }   // lock：閉じられない（初回のパスワード変更）
 
 // ---------- Chatwork用の依頼文（テンプレートは園のルールJSON「依頼文」に保存） ----------
 const REQ_MSG_DEFAULT = '[info][title]{月}のシフト希望のお願い[/title]{月}のシフト希望を、{締切}までに提出してください。\n公休は{公休数}日です。\n{URL}[/info]\nまだ提出していない方：{未提出}';
