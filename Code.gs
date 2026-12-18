@@ -250,8 +250,8 @@ function login(p) {
   if (fails >= MAX_FAIL) fail('PINを' + MAX_FAIL + '回まちがえたため、15分間ログインできません', 'LOCKED');
 
   const s = readActive(SH.STAFF).find(x => x.id === String(p.staffId));
-  if (!s || !s.PINハッシュ) fail('この職員はまだPINが設定されていません。作成者に連絡してください');
-  if (hashPin(String(p.pin), s.PINソルト) !== s.PINハッシュ) {
+  if (!s) fail('職員が見つかりません');
+  if (!pinOk(s, p.pin)) {
     cache.put(failKey, String(fails + 1), LOCK_SECONDS);
     fail('PINがちがいます（あと' + (MAX_FAIL - fails - 1) + '回）');
   }
@@ -285,8 +285,15 @@ function logout(token) {
   return true;
 }
 
+// PINがまだ設定されていない職員は、初期PIN（0000）で入れる。入ったあと本人が変更する
+const INITIAL_PIN = '0000';
+function pinOk(s, pin) {
+  if (!s.PINハッシュ) return String(pin) === INITIAL_PIN;
+  return hashPin(String(pin), s.PINソルト) === s.PINハッシュ;
+}
+
 function changePin(me, p) {
-  if (hashPin(String(p.oldPin), me.PINソルト) !== me.PINハッシュ) fail('今のPINがちがいます');
+  if (!pinOk(me, p.oldPin)) fail('今のPINがちがいます');
   if (!validPin(p.newPin)) fail('PINは4〜8桁の数字にしてください');
   const salt = newId();
   withLock(() => updateById(SH.STAFF, me.id, { PINソルト: salt, PINハッシュ: hashPin(String(p.newPin), salt) }));

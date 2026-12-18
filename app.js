@@ -893,7 +893,7 @@ function staffHTML() {
       <div class="row-main"><div class="row-title">${esc(s.職員名)} ${s.権限 !== '職員' ? `<span class="badge b-role">${esc(s.権限)}</span>` : ''}</div>
       <div class="row-sub">${esc([s.職種名, staffPlaceText(s), s.担当クラス, s.雇用形態].filter(Boolean).join('・'))}</div>
       ${condSummary(s.id) ? `<div class="row-sub" style="color:var(--bl)"><i class="ti ti-list-check"></i> ${esc(condSummary(s.id))}</div>` : ''}</div>
-      ${onLeave(s.id) ? '<span class="badge b-leave">休職中</span>' : ''}${s.PIN設定済み ? '' : '<span class="badge b-open">パスワード未設定</span>'}
+      ${onLeave(s.id) ? '<span class="badge b-leave">休職中</span>' : ''}${s.PIN設定済み ? '' : '<span class="badge b-open" title="まだ自分のパスワードに変えていません（0000でログインできます）">初期パスワード</span>'}
       <i class="ti ti-chevron-right" style="color:var(--tx3)"></i></div>`).join('');
   return `<div class="page-narrow">
     <div class="section" style="display:flex;justify-content:space-between;align-items:center">
@@ -906,8 +906,7 @@ function staffHTML() {
         <button class="btn btn-ghost btn-sm" onclick="openStaffCSV()"><i class="ti ti-file-import"></i>CSVから取り込む</button>
         <button class="btn btn-primary btn-sm" onclick="openStaffSheet('')"><i class="ti ti-plus"></i>追加</button></div>`}</div>
     ${sel ? '<div class="note" style="padding:0 14px 6px">削除する職員をクリックして選んでください。自分と管理者は削除できません。</div>' : ''}
-    ${!sel && noPin.length ? `<div class="alert alert-warn"><i class="ti ti-key"></i><div style="flex:1">パスワードが未設定の職員が<b>${noPin.length}人</b>います。このままではログインできません。
-      <div style="margin-top:6px"><button class="btn btn-primary btn-sm" onclick="bulkInitPin()"><i class="ti ti-key"></i>初期パスワードをまとめて設定</button></div></div></div>` : ''}
+    ${!sel && noPin.length ? `<div class="alert alert-info"><i class="ti ti-key"></i><div style="flex:1">初期パスワード（0000）のままの職員が<b>${noPin.length}人</b>います。0000でログインすると、自分のパスワードを決める画面が出ます。</div></div>` : ''}
     <div class="card">${rows || '<div class="empty">まだ登録されていません</div>'}</div>
     <div class="note" style="padding:0 14px">並び順は、シフト表・希望の提出状況と「Excel用にコピー」の行の順番になります。勤務表の行の順番と合わせてください。</div>
   </div>`;
@@ -1173,7 +1172,7 @@ function staffSheetHTML() {
       <div class="field"><label>権限</label>${isSelf ? `<input class="input" value="${esc(s.権限)}" disabled><input type="hidden" id="f_role" value="${esc(s.権限)}">` : sel('f_role', roles, s.権限)}</div>
       <div class="field"><label>並び順</label><input class="input" id="f_order" type="number" inputmode="numeric" value="${esc(s.並び順)}"></div>
     </div>
-    ${s.id ? '' : `<div class="field"><label>最初のパスワード（4〜8桁の数字。はじめは0000で、ログインすると本人に変更をすすめます）</label><input class="input" id="f_pin" inputmode="numeric" maxlength="8" value="${FIRST_PASSWORD}" placeholder="空欄ならログインできません（あとで設定可）"></div>`}
+    ${s.id ? '' : `<div class="field"><label>最初のパスワード（4〜8桁の数字。はじめは0000で、ログインすると本人に変更をすすめます）</label><input class="input" id="f_pin" inputmode="numeric" maxlength="8" value="${FIRST_PASSWORD}" placeholder="空欄なら0000"></div>`}
     <div class="note" style="margin-bottom:12px">配置基準での数え方：保育士は保育士、看護師・准看護師・みなし保育士は同じ時間帯に1名まで保育士とみなして数え（2人目からは数えません）、子育て支援員は保育従事者として数えます。保育補助・栄養士・調理師・調理補助・事務員・園長と、加算に入る職員は数えません。<br>権限：「作成者」は希望一覧・職員・設定を操作できます。</div>
     <button class="btn btn-green btn-block" id="staffSave" onclick="saveStaffForm()"><i class="ti ti-check"></i>保存</button>
     ${s.id ? `<div class="btn-row" style="margin-top:10px">

@@ -124,15 +124,15 @@
     },
     login(db, p) {
       const s = db.staff.find(x => x.id === p.staffId);
-      if (!s || !s.pin) fail('この職員はまだパスワードが設定されていません。作成者に連絡してください');
-      if (String(p.pin) !== s.pin) fail('パスワードがちがいます');
+      if (!s) fail('職員が見つかりません');
+      if (String(p.pin) !== (s.pin || '0000')) fail('パスワードがちがいます');   // 未設定の人は 0000（Code.gs と同じ）
       const token = id() + id();
       db.sessions[token] = s.id;
       return { token, me: pub(s) };
     },
     logout(db, p, me) { delete db.sessions[p.token]; return true; },
     changePin(db, p, me) {
-      if (String(p.oldPin) !== me.pin) fail('今のパスワードがちがいます');
+      if (String(p.oldPin) !== (me.pin || '0000')) fail('今のパスワードがちがいます');
       if (!/^\d{4,8}$/.test(String(p.newPin))) fail('パスワードは4〜8桁の数字にしてください');
       me.pin = String(p.newPin); return true;
     },
