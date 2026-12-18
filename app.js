@@ -64,7 +64,7 @@ function reqMark(r) {
   switch (r.種別) {
     case '休み希望': return { cls: 'm-off', tcls: 'c-off', text: '×', full: '休み希望' };
     case '有給希望': return { cls: 'm-paid', tcls: 'c-paid', text: '有', full: '有給希望' };
-    case '番希望':   return { cls: 'm-pat', tcls: 'c-pat', text: r.値, full: r.値 + '番希望' };
+    case '番希望':   return { cls: 'm-pat', tcls: 'c-pat', text: r.値, full: /番$/.test(r.値) ? r.値 + '希望' : r.値 + '番希望' };
     case '時間希望': return { cls: 'm-time', tcls: 'c-time', text: r.値 || '時間', full: '時間希望：' + r.値 };
     case '午前半休希望': return { cls: 'm-half', tcls: 'c-half', text: '前半', full: '午前半休' };
     case '午後半休希望': return { cls: 'm-half', tcls: 'c-half', text: '後半', full: '午後半休' };
@@ -407,7 +407,7 @@ function requestBodyHTML() {
   }
 
   // 縦長（1日1行で、その場でボタンを押す）
-  const OPT_SHORT = { 休み希望: ['×', 'm-off'], 有給希望: ['有給', 'm-paid'], 午前半休希望: ['午前半休', 'm-half'], 午後半休希望: ['午後半休', 'm-half'], 夏季休暇希望: ['夏季休暇', 'm-sp'] };
+  const opts = wishOpts();
   let list = '';
   for (let day = 1; day <= n; day++) {
     const ds = dateStr(ym, day), wd = weekday(ds), e = R.entries[ds];
@@ -416,10 +416,10 @@ function requestBodyHTML() {
     const evl = evs[ds] ? `<div class="ld-ev">${String(evs[ds]).split('\n').filter(Boolean).map(esc).join('・')}</div>` : '';
     const fx = fixed[ds] ? `<span class="fixed-shift">${esc(fixed[ds].記号)}</span>` : '';
     if (closed && !e) { list += `<div class="ld-row closed">${evl}${lab}<div class="ld-closed">休園日${hol[ds] ? '（' + esc(hol[ds]) + '）' : ''}${fx}</div></div>`; continue; }
-    const legacy = e && !OPT_SHORT[e.種別] ? reqMark(e) : null;
-    const btns = ONE_TAP_REQ.map(t => {
-      const [l, c] = OPT_SHORT[t]; const on = e && e.種別 === t;
-      return `<button class="ld-opt ${on ? 'on ' + c : ''}" ${editable ? `onclick="reqTap('${ds}','${t}')"` : 'disabled'}>${l}</button>`;
+    const legacy = e && !opts.some(o => wishIs(e, o)) ? reqMark(e) : null;
+    const btns = opts.map(o => {
+      const on = wishIs(e, o);
+      return `<button class="ld-opt ${on ? 'on ' + o.cls : ''}" ${editable ? `onclick="reqTap('${ds}','${o.k}')"` : 'disabled'}>${o.short}</button>`;
     }).join('');
     list += `<div class="ld-row ${e ? 'chosen' : ''}">${evl}${lab}<div class="ld-opts">${btns}</div>${legacy ? `<div class="ld-legacy">${fx}<span class="mark ${legacy.cls}">${esc(legacy.text)}</span> ${esc(legacy.full)}</div>` : fx ? `<div class="ld-legacy">確定：${fx}</div>` : ''}</div>`;
   }
@@ -473,7 +473,7 @@ function daySheetHTML() {
   const sh = S.sheet;
   const ds = sh.ds;
   const pats = (S.boot.patterns || []).filter(p => p.種別 === '勤務');
-  const opt = (t, ic, label) => `<button class="opt ${sh.種別 === t ? 'on' : ''}" onclick="daySetType('${t}')"><i class="ti ${ic}"></i>${label}</button>`;
+  const opt = o => `<button class="opt ${wishIs(sh, o) ? 'on' : ''}" onclick="daySetType('${o.k}')"><i class="ti ${o.icon}"></i>${o.label}</button>`;
   let extra = '';
   if (sh.種別 === '番希望') {
     extra = pats.length
@@ -488,16 +488,12 @@ function daySheetHTML() {
   }
   return `<div class="sheet-h"><h3>${fmtMD(ds)}（${WD[weekday(ds)]}）の希望</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
     <div class="opt-grid">
-      ${opt('休み希望', 'ti-moon', '休み希望（×）')}
-      ${opt('有給希望', 'ti-beach', '有給希望')}
-      ${opt('午前半休希望', 'ti-sunrise', '午前半休')}
-      ${opt('午後半休希望', 'ti-sunset', '午後半休')}
-      ${opt('夏季休暇希望', 'ti-sun', '夏季休暇')}
+      ${wishOpts().map(opt).join('')}
     </div>
     ${extra}
     <div class="btn-row">
       <button class="btn btn-ghost" style="flex:1" onclick="dayApply(true)"><i class="ti ti-eraser"></i>希望なし</button>
-      ${ONE_TAP_REQ.includes(sh.種別) || !sh.種別 ? '' : `<button class="btn btn-green" style="flex:2" onclick="dayApply(false)"><i class="ti ti-check"></i>決定</button>`}
+      ${!sh.種別 || WISH_OPTS.some(o => wishIs(sh, o)) ? '' : `<button class="btn btn-green" style="flex:2" onclick="dayApply(false)"><i class="ti ti-check"></i>決定</button>`}
     </div>
     <div class="note" style="margin-top:6px">押すとその日の希望が決まります。</div>`;
 }
@@ -506,17 +502,33 @@ function daySheetHTML() {
 function reqView() { return localStorage.getItem('shift_req_view') === 'list' ? 'list' : 'cal'; }
 function setReqView(v) { localStorage.setItem('shift_req_view', v); render(); }
 // 縦長表示のボタン：押すと決定、同じボタンをもう一度押すと取り消し
-function reqTap(ds, t) {
-  const e = S.req.entries[ds];
-  if (e && e.種別 === t) delete S.req.entries[ds]; else S.req.entries[ds] = { 種別: t, 値: '' };
+function reqTap(ds, k) {
+  const e = S.req.entries[ds], o = WISH_OPTS.find(x => x.k === k); if (!o) return;
+  if (wishIs(e, o)) delete S.req.entries[ds]; else S.req.entries[ds] = { 種別: o.種別, 値: o.値 };
   S.req.dirty = true;
   const y = window.scrollY; render(); window.scrollTo(0, y);
 }
-// タップした時点で決まる希望（値のいらないもの）
-const ONE_TAP_REQ = ['休み希望', '有給希望', '午前半休希望', '午後半休希望', '夏季休暇希望'];
-function daySetType(t) {
-  // 休み希望・有給希望はタップした時点で決定（1タップで入力できるように）
-  if (ONE_TAP_REQ.includes(t)) { S.sheet.種別 = t; dayApply(false); return; }
+// 職員が選べる希望（押した時点で決まる）。k が園のルール「希望の種類」に入れる名前。早番・遅番は「番希望」で値が「早番」「遅番」
+const WISH_OPTS = [
+  { k: '休み希望', 種別: '休み希望', 値: '', short: '×', cls: 'm-off', icon: 'ti-moon', label: '休み希望（×）' },
+  { k: '有給希望', 種別: '有給希望', 値: '', short: '有給', cls: 'm-paid', icon: 'ti-beach', label: '有給希望' },
+  { k: '午前半休希望', 種別: '午前半休希望', 値: '', short: '午前半休', cls: 'm-half', icon: 'ti-sunrise', label: '午前半休' },
+  { k: '午後半休希望', 種別: '午後半休希望', 値: '', short: '午後半休', cls: 'm-half', icon: 'ti-sunset', label: '午後半休' },
+  { k: '夏季休暇希望', 種別: '夏季休暇希望', 値: '', short: '夏季休暇', cls: 'm-sp', icon: 'ti-sun', label: '夏季休暇' },
+  { k: '早番', 種別: '番希望', 値: '早番', short: '早番', cls: 'm-pat', icon: 'ti-alarm', label: '早番希望' },
+  { k: '遅番', 種別: '番希望', 値: '遅番', short: '遅番', cls: 'm-pat', icon: 'ti-moon-stars', label: '遅番希望' },
+];
+const WISH_DEFAULT = ['休み希望', '有給希望', '午前半休希望', '午後半休希望', '夏季休暇希望'];
+function wishOpts() {
+  const t = (S.req.data && S.req.data.wishTypes) || WISH_DEFAULT;
+  return WISH_OPTS.filter(o => t.includes(o.k));
+}
+function wishIs(e, o) { return !!e && e.種別 === o.種別 && (o.値 === '' || String(e.値) === o.値); }
+function daySetType(k) {
+  // 押した時点で決定（1タップで入力できるように）
+  const o = WISH_OPTS.find(x => x.k === k);
+  if (o) { S.sheet.種別 = o.種別; S.sheet.値 = o.値; dayApply(false); return; }
+  const t = k;
   const v = $('#timeVal'); if (v) S.sheet.値 = v.value;
   if (S.sheet.種別 !== t) S.sheet.値 = '';
   S.sheet.種別 = t; render();
@@ -530,7 +542,7 @@ function dayApply(clear) {
     if (!sh.種別) { toast('希望の種類をえらんでください'); return; }
     if (sh.種別 === '番希望' && !sh.値) { toast('希望する番をえらんでください'); return; }
     if (sh.種別 === '時間希望' && !sh.値) { toast('時間の希望を入力してください'); return; }
-    S.req.entries[sh.ds] = { 種別: sh.種別, 値: ONE_TAP_REQ.includes(sh.種別) ? '' : sh.値 };
+    S.req.entries[sh.ds] = { 種別: sh.種別, 値: sh.値 || '' };
   } else {
     delete S.req.entries[sh.ds];
   }
@@ -715,7 +727,7 @@ function downloadCSV() {
       const x = reqs[dateStr(ym, i)];
       if (x && x.種別 === '休み希望') off++;
       if (x && x.種別 === '有給希望') paid++;
-      r.push(x ? (x.種別 === '番希望' ? x.値 + '番希望' : reqExcel(x)) : '');
+      r.push(x ? (x.種別 === '番希望' ? x.値 + (/番$/.test(x.値) ? '希望' : '番希望') : reqExcel(x)) : '');
     }
     const c = cm[s.id];
     r.push(off, paid, c ? c.コメント : '', c ? fmtDateTime(c.提出日時) : '未提出');

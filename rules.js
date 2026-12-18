@@ -425,11 +425,29 @@ const ShiftRules = (() => {
   // ============================================================
   //  判定・集計
   // ============================================================
+  // 「早番」「遅番」の希望（番希望の値が「早番」「遅番」）を、その日の番の記号にする。遅番は遅番の印のある番ならどれでもよい（anyLate）
+  function resolveWishes(rq, rules, days) {
+    const out = {};
+    Object.keys(rq || {}).forEach(sid => {
+      out[sid] = {};
+      Object.keys(rq[sid] || {}).forEach(ds => {
+        const r = rq[sid][ds];
+        if (r && r.種別 === '番希望' && (r.値 === '早番' || r.値 === '遅番')) {
+          const day = days.find(d => d.ds === ds) || { sat: new Date(ds).getDay() === 6 };
+          out[sid][ds] = r.値 === '早番'
+            ? Object.assign({}, r, { 値: String(rules.早番.番), wish: '早番' })
+            : Object.assign({}, r, { 値: String(day.sat ? rules.遅番.土曜 : rules.遅番.平日), wish: '遅番', anyLate: true });
+        } else out[sid][ds] = r;
+      });
+    });
+    return out;
+  }
+
   function evaluate(ctx) {
     const { rules, patMap, days, slots } = prepare(ctx);
     const staff = ctx.staff;
     const sh = ctx.shifts || {};
-    const rq = ctx.requests || {};
+    const rq = resolveWishes(ctx.requests || {}, rules, days);
     const consulted = (ctx.rules || {}).相談済み || {};   // 希望とちがうのを相談済みにしたマス（照合しない）
     const issues = [];
     const cellFlags = {};
@@ -484,7 +502,8 @@ const ShiftRules = (() => {
           if (req.種別 === '夏季休暇希望' && info.kind !== 'special' && info.kind !== 'empty') flag(sid, day.ds, 'warn', '夏季休暇の希望の日です');
           if ((req.種別 === '午前半休希望' || req.種別 === '午後半休希望') && info.kind !== 'empty' && !info.half && info.kind !== 'half')
             flag(sid, day.ds, 'warn', `${req.種別 === '午前半休希望' ? '午前' : '午後'}半休の希望の日です`);
-          if (req.種別 === '番希望' && info.kind === 'work' && info.pat && info.pat.記号 !== req.値) flag(sid, day.ds, 'warn', `${req.値}番の希望です`);
+          if (req.種別 === '番希望' && info.kind === 'work' && info.pat && info.pat.記号 !== req.値 && !(req.anyLate && info.late))
+            flag(sid, day.ds, 'warn', req.wish ? `${req.wish}の希望です` : `${req.値}番の希望です`);
           if (req.種別 === '時間希望' && !fitsTimeReq(info, req)) flag(sid, day.ds, 'warn', `時間の希望（${req.値}）に合っていません`);
         }
         // 連勤
@@ -728,7 +747,7 @@ const ShiftRules = (() => {
     // 自動作成しないクラス（給食室など）の職員は、入っているセルをそのまま残す
     const skipped = ctx.staff.filter(st => clsMatch(rules.自動作成しないクラス, st.担当クラス) || isDirector(rules.自動作成しないクラス, st));
     const staff = ctx.staff.filter(st => !skipped.includes(st));
-    const rq = ctx.requests || {};
+    const rq = resolveWishes(ctx.requests || {}, rules, days);
     const out = {};
     staff.forEach(st => out[st.id] = mode === 'fill' ? clone((ctx.shifts || {})[st.id] || {}) : {});
 

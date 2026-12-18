@@ -133,6 +133,7 @@ function rulesPageHTML() {
     ${kasanCardHTML()}
     ${kidsHTML()}
     ${stayHTML()}
+    ${wishTypesHTML()}
     ${customRulesHTML()}
     <div class="rp-card"><h4><i class="ti ti-notes"></i>その他のルール（自由に書けます）</h4>
       <textarea class="input rp-memo" placeholder="例：&#10;・4月は新入園児が慣れるまで0歳に保育士を1名多くつける&#10;・Aさんは第2・第4土曜は休み&#10;・行事の前日は全員出勤" oninput="rpSet('ルールメモ', this.value)">${esc(r.ルールメモ || '')}</textarea>
@@ -260,6 +261,15 @@ function patternCardHTML() {
 function rpOpenPattern(id) {
   if (RP.dirty) { toast('先にルールの「保存する」を押してください'); return; }
   openPatternSheet(id);
+}
+
+// ---------- 職員が出せる希望の種類（園ごと。ルールJSON「希望の種類」） ----------
+function wishTypesHTML() {
+  if (!Array.isArray(RP.r.希望の種類)) RP.r.希望の種類 = WISH_DEFAULT.slice();
+  const on = RP.r.希望の種類;
+  return `<div class="rp-card"><h4><i class="ti ti-calendar-heart"></i>職員が出せる希望の種類</h4>
+    <div class="chips">${WISH_OPTS.map(o => `<button class="chip ${on.includes(o.k) ? 'on' : ''}" onclick="rpToggle('希望の種類', '${o.k}');render()"><i class="ti ${o.icon}"></i> ${o.label}</button>`).join('')}</div>
+    <div class="note" style="margin-top:6px">選んだものが、「希望提出」の画面のボタンに並びます（この園の職員だけ）。早番・遅番の希望は、自動作成で上の「早番・遅番」の番に入れます（遅番は遅番の印のある番ならどれでもOK）。</div></div>`;
 }
 
 // ---------- 番の組み方（早番・遅番以外）・休みの前後 ----------

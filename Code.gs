@@ -403,7 +403,14 @@ function getMyRequests(me, p) {
     holidays: getHolidays(ym),
     shifts,
     events: monthEvents(target.園, ym),
+    wishTypes: gardenWishTypes(target.園),
   };
+}
+// 職員が出せる希望の種類（園のルール「希望の種類」。なければ null＝アプリの初期値）
+function gardenWishTypes(garden) {
+  const rule = readAll(SH.RULE).find(r => r.id === garden);
+  const t = ((rule ? parseJSON(rule.ルール, null) : null) || {}).希望の種類;
+  return Array.isArray(t) ? t : null;
 }
 
 // ============================================================

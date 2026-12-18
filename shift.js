@@ -220,7 +220,7 @@ function shiftTableHTML() {
       const flags = ((ev.cellFlags[st.id] || {})[day.ds]) || [];
       const fl = flags.some(f => f.level === 'error') ? 'f-err' : flags.length ? 'f-warn' : '';
       const sel = SH.sel && SH.sel.sid === st.id && SH.sel.ds === day.ds ? 'sel' : (inSel[st.id + '|' + day.ds] ? 'insel' : '');
-      const reqTitle = r ? (r.種別 === '番希望' ? r.値 + '番希望' : r.種別 === '時間希望' ? '時間希望：' + r.値 : r.種別) : '';
+      const reqTitle = r ? (r.種別 === '番希望' ? r.値 + (/番$/.test(r.値) ? '希望' : '番希望') : r.種別 === '時間希望' ? '時間希望：' + r.値 : r.種別) : '';
       const title = [reqTitle, ...flags.map(f => f.msg)].filter(Boolean).join('\n');
       const ghost = !c && r ? `<span class="ghost">${esc(r.種別 === '休み希望' ? symOfType('×') : r.種別 === '有給希望' ? symOfType('有') : r.種別 === '番希望' ? r.値 : r.種別 === '午前半休希望' ? '前半' : r.種別 === '午後半休希望' ? '後半' : r.種別 === '夏季休暇希望' ? '夏季' : '時')}</span>` : '';
       const col = cellColorOf(st.id, day.ds);
@@ -400,7 +400,7 @@ function wishWarnHTML() {
   const st = SH.data.staff.find(s => s.id === w.sid);
   const [, mo, d] = w.ds.split('-').map(Number);
   const r = (SH.req[w.sid] || {})[w.ds];
-  const wish = r ? (r.種別 === '番希望' ? r.値 + '番' : r.種別 === '時間希望' ? '時間 ' + r.値 : r.種別.replace(/希望$/, '')) : '';
+  const wish = r ? (r.種別 === '番希望' ? r.値 + (/番$/.test(r.値) ? '' : '番') : r.種別 === '時間希望' ? '時間 ' + r.値 : r.種別.replace(/希望$/, '')) : '';
   const pop = w.fresh; w.fresh = false;   // 出たときだけ動かす
   return `<div class="wish-warn ${SH.sel ? 'top' : ''} ${pop ? 'pop' : ''}"><i class="ti ti-alert-triangle"></i>
     <div class="ww-msg"><b>${esc(st ? st.職員名 : '')}さん</b>の${mo}月${d}日の希望は「${esc(wish)}」です<span class="ww-sub">本人と話して決めたなら「このままでOK」で、赤い印が消えます</span></div>
@@ -489,7 +489,7 @@ function paletteHTML() {
   const flags = isMulti() ? [] : (((SH.ev.cellFlags[sel.sid] || {})[sel.ds]) || []);
   const wd = WD_S[new Date(sel.ds).getDay()];
   const n = selRange().length;
-  const reqTxt = !isMulti() && r ? `<span class="badge b-open">${esc(r.種別 === '番希望' ? r.値 + '番希望' : r.種別 === '時間希望' ? r.値 : r.種別)}</span>` : '';
+  const reqTxt = !isMulti() && r ? `<span class="badge b-open">${esc(r.種別 === '番希望' ? r.値 + (/番$/.test(r.値) ? '希望' : '番希望') : r.種別 === '時間希望' ? r.値 : r.種別)}</span>` : '';
   const title = isMulti() ? `<b>${n}マスを選択中</b> <span class="muted">（押した記号がまとめて入ります）</span>`
     : `<b>${esc(st ? st.職員名 : '')}</b> ${Number(sel.ds.slice(8))}日（${wd}）`;
   const btn = (p, i) => `<button class="pal-btn ${c && c.記号 === p.記号 && !isMulti() ? 'on' : ''} ${p.種別 !== '勤務' ? 'pal-off' : ''}" onclick="setCellPat(${i})" title="${esc(p.開始 ? p.開始 + '〜' + p.終了 : p.種別)}">${esc(p.記号)}</button>`;
