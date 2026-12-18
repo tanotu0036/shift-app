@@ -1028,7 +1028,17 @@ const COLOR_LABEL_DEFAULT = [
 function colorLabels() { const l = curRules().色ラベル; return Array.isArray(l) ? l : COLOR_LABEL_DEFAULT; }
 function cellColorOf(sid, ds) {
   const id = ((((curRules().マス色 || {})[String(ds).slice(0, 7)]) || {})[sid] || {})[String(Number(String(ds).slice(8)))];
-  return id ? colorLabels().find(x => x.id === id) || null : null;
+  if (!id) return null;
+  if (/^#[0-9a-f]{6}$/i.test(id)) return { id, 名前: '', 色: id };   // 自由に選んだ色（色そのものを保存）
+  return colorLabels().find(x => x.id === id) || null;
+}
+// 色だけのボタン：クラスの色（この園の職員のクラス）＋ 自由に選んだ色の履歴（ルールJSON「マス色の履歴」、新しい順に最大10）
+function swatchColors() {
+  const names = {};   // 色 → クラス名
+  (SH.data.staff || []).forEach(s => { const c = (classColor(s.担当クラス, curRules()) || '').toUpperCase(); if (c) (names[c] = names[c] || new Set()).add(s.担当クラス); });
+  const cls = Object.keys(names);
+  const hist = (curRules().マス色の履歴 || []).map(c => c.toUpperCase()).filter(c => !cls.includes(c));
+  return { cls, hist, names };
 }
 // 背景の色に合わせて、読みやすい文字の色（白か濃い茶）
 function textOn(hex) {
@@ -1040,13 +1050,27 @@ function colorPaletteBtns() {
   const cells = selRange();
   return colorLabels().map(x => { const on = cells.length && cells.every(c => (cellColorOf(c.sid, c.ds) || {}).id === x.id);
     return `<button class="pal-btn pal-color ${on ? 'on' : ''}" style="background:${esc(x.色)};color:${textOn(x.色)}" onclick="setCellColor('${esc(x.id)}')" title="選んだマスを「${esc(x.名前)}」の色にする（もう一度押すと外す）">${esc(x.名前)}</button>`; }).join('')
+    + (() => {
+      const { cls, hist, names } = swatchColors();
+      const sw = (c, t) => { const on = cells.length && cells.every(x => String((cellColorOf(x.sid, x.ds) || {}).id || '').toUpperCase() === c);
+        return `<button class="pal-sw ${on ? 'on' : ''}" style="background:${c}" onclick="setCellColor('${c}')" title="${t}（もう一度押すと外す）"></button>`; };
+      return `<span class="pal-sep"></span>${cls.map(c => sw(c, [...names[c]].join('・') + 'の色')).join('')}${hist.map(c => sw(c, '前に選んだ色')).join('')}
+        <label class="pal-sw pal-sw-add" title="好きな色を選ぶ（選んだ色は次から並びます）"><i class="ti ti-plus"></i><input type="color" value="#FFD6A5" onchange="pickCellColor(this.value)"></label>`;
+    })()
     + `<button class="pal-btn pal-clear" onclick="setCellColor('')" title="選んだマスの色を消す"><i class="ti ti-droplet-off"></i></button>`;
 }
-async function setCellColor(id) {
+async function pickCellColor(hex) {
+  hex = String(hex || '').toUpperCase(); if (!/^#[0-9A-F]{6}$/.test(hex)) return;
+  const { cls } = swatchColors();
+  const hist = cls.includes(hex) ? (curRules().マス色の履歴 || []) : [hex].concat((curRules().マス色の履歴 || []).filter(c => c.toUpperCase() !== hex)).slice(0, 10);
+  await setCellColor(hex, { マス色の履歴: hist });
+}
+async function setCellColor(id, extra) {
   const cells = selRange(); if (!cells.length) return;
   const all = JSON.parse(JSON.stringify(curRules().マス色 || {}));
   const ym = SH.month, m = all[ym] = all[ym] || {};
-  const off = id && cells.every(c => (cellColorOf(c.sid, c.ds) || {}).id === id);   // 全部その色なら外す
+  const same = c => String((cellColorOf(c.sid, c.ds) || {}).id || '').toUpperCase() === String(id).toUpperCase();
+  const off = id && !extra && cells.every(same);   // 全部その色なら外す
   cells.forEach(({ sid, ds }) => {
     const d = String(Number(ds.slice(8)));
     m[sid] = m[sid] || {};
@@ -1058,7 +1082,7 @@ async function setCellColor(id) {
   const [y, mo] = ym.split('-').map(Number), limit = `${y - 1}-${String(mo).padStart(2, '0')}`;
   Object.keys(all).forEach(k => { if (k < limit) delete all[k]; });
   const lab = colorLabels().find(x => x.id === id);
-  await saveRulesPatch({ マス色: all }, !id || off ? '色を消しました' : `「${lab ? lab.名前 : ''}」の色にしました`);
+  await saveRulesPatch(Object.assign({ マス色: all }, extra || {}), !id || off ? '色を消しました' : lab ? `「${lab.名前}」の色にしました` : '色を付けました');
 }
 function openColorLabels() { openPalEdit('color'); }
 // ---------- ボタンの編集（番・行事・色・調整をまとめて） ----------
