@@ -233,14 +233,14 @@ function go(nav) {
   S.nav = nav;
   if (nav === 'request') { loadRequests(); if (isCreator()) loadOverview(); }
   else if (nav === 'overview') loadOverview();
-  else if (nav === 'shift') loadShift();
+  else if (nav === 'shift') { SH.kind = ''; loadShift(); }
   else if (nav === 'rules') loadRulesPage();
   else render();
 }
 
 async function switchGarden(g) {
   if ((S.req.dirty || SH.dirty) && !confirm('保存していない変更があります。園を切り替えますか？')) { render(); return; }
-  S.garden = g; S.req.staffId = ''; S.req.dirty = false; SH.dirty = false;
+  S.garden = g; S.req.staffId = ''; S.req.dirty = false; SH.dirty = false; SH.kind = '';
   S.req.month = ''; S.ov.month = ''; SH.month = '';
   await loadBoot();
 }
@@ -1623,6 +1623,8 @@ async function setMonthState(ym, state) {
     toast(`「${stateLabel(state)}」にしました`);
     if (back) await markPublished(ym);
     if (shm && state === '作成中') autoFillCells();
+    // 公開したら、このあと直す表（実績）に切りかえる
+    if (shm && state === '確定' && S.nav === 'shift' && SH.kind !== '実績') { SH.kind = '実績'; await loadShift(); toast('「確定・公開」にしました。このあとの変更は「実際のシフト（実績）」に入れてください'); }
   } catch (e) { handleError(e); render(); return; }
   render();
   // 希望受付中にしたのに締切日を過ぎている：職員は入力できないので、締切日を延ばすか聞いて「月の設定」を開く

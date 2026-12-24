@@ -9,7 +9,7 @@
 const SH = {
   month: '', data: null, cells: {}, req: {}, ev: null,
   sel: null, dirty: false, busy: false, showIssues: false,
-  kind: '予定',      // 予定＝職員に発表したシフト ／ 実績＝月が終わってからの実際のシフト
+  kind: '',          // 予定＝職員に発表したシフト ／ 実績＝月が終わってからの実際のシフト ／ 空＝自動（公開した月は実績、ほかは予定）
   plan: {}, hasActual: false,
 };
 const WD_S = ['日', '月', '火', '水', '木', '金', '土'];
@@ -22,7 +22,7 @@ function shiftFYs() { return [...new Set(startedMonths().map(m => fyOf(m.年月)
 function shiftPickFY(fy) {
   const l = startedMonths().filter(m => fyOf(m.年月) === fy); if (!l.length) return;
   if (SH.dirty && !confirm('保存していない変更があります。月を切り替えますか？')) return;
-  SH.dirty = false; SH.fy = fy; SH.month = l[l.length - 1].年月; SH.kind = '予定'; loadShift();
+  SH.dirty = false; SH.fy = fy; SH.month = l[l.length - 1].年月; SH.kind = ''; loadShift();
 }
 function shiftMonthBarHTML() {
   const fys = shiftFYs(), i = fys.indexOf(SH.fy);
@@ -48,12 +48,13 @@ async function loadShift() {
     const toCells = list => { const o = {}; d.staffAll.forEach(s => o[s.id] = {}); (list || []).forEach(x => { (o[x.職員id] = o[x.職員id] || {})[x.日付] = { 記号: x.記号, 調整: x.調整 }; }); return o; };
     SH.plan = toCells(d.shifts);
     SH.hasActual = (d.actuals || []).length > 0;
-    if (SH.kind === '実績' && !SH.hasActual && !isPublished()) SH.kind = '予定';
+    if (!SH.kind) SH.kind = isPublished() ? '実績' : '予定';   // 公開した月は、直す表（実績）を先に開く
+    if (SH.kind === '実績' && !isPublished()) SH.kind = '予定';
     // 実績がまだないときは、発表した予定を写して始める
     SH.cells = SH.kind === '実績' && SH.hasActual ? toCells(d.actuals) : JSON.parse(JSON.stringify(SH.plan));
     SH.req = {};
     d.requests.forEach(r => { (SH.req[r.職員id] = SH.req[r.職員id] || {})[r.日付] = r; });
-    SH.dirty = SH.kind === '実績' && !SH.hasActual;
+    SH.dirty = false;   // 予定を写しただけなら、まだ保存しなくてよい（直したときに保存を促す）
     reEval();
     autoFillCells();
   } catch (e) { handleError(e); }
@@ -101,7 +102,7 @@ function reEval() { SH.ev = ShiftRules.evaluate(shiftCtx()); }
 
 function shiftPickMonth(ym) {
   if (SH.dirty && !confirm('保存していない変更があります。月を切り替えますか？')) return;
-  SH.month = ym; SH.dirty = false; SH.kind = '予定'; loadShift();
+  SH.month = ym; SH.dirty = false; SH.kind = ''; loadShift();
 }
 // 発表したシフト（予定）と、実際のシフト（実績）を切りかえる
 function setShiftKind(k) {
@@ -144,7 +145,7 @@ function kindBarHTML(m) {
   if (!(isPublished() || SH.kind === '実績')) return '';
   const act = SH.kind === '実績';
   const note = act ? (SH.hasActual ? '月の途中の有給・番の変更などを入れる表です。予定とちがうマスは点線で囲みます。職員のアプリには「予定」が出ます。'
-      : 'まだ保存していません。発表した予定を写しました。直して「保存する」を押してください。')
+      : 'いまは発表した予定と同じ内容です。変更があったら、ここで直して「保存する」を押してください。職員のアプリには「予定」が出ます。')
     : m.状態 === '確定' ? '職員に発表した表です（職員のアプリに出ています）。発表したあとの変更は「実績」に入れてください。'
     : '一度発表した表です（いまは「' + stateLabel(m.状態) + '」なので、職員のアプリには出ていません）。発表したあとの変更は「実績」に入れてください。';
   return `<div class="sh-kind ${act ? 'act' : ''}"><span class="sb-lbl">表</span>
@@ -267,7 +268,7 @@ function shiftHTML() {
 
   const toolbar = `<div class="sh-stepbar"><span class="sb-lbl">この月の状態</span>${monthStepHTML(m.年月 ? m : { 年月: SH.month, 状態: '準備中' })}</div>${kindBarHTML(m)}<div class="sh-toolbar">
     ${SH.kind === '実績' ? '' : '<button class="btn btn-green btn-sm" onclick="openGenSheet()"><i class="ti ti-wand"></i>自動作成</button>'}
-    <button class="btn ${SH.dirty ? 'btn-primary' : 'btn-ghost'} btn-sm" id="shSave" onclick="saveShift()" ${SH.busy ? 'disabled' : ''}><i class="ti ti-device-floppy"></i>${SH.busy ? '保存中…' : SH.dirty ? '保存する' : '保存済み'}</button>
+    <button class="btn ${SH.dirty ? 'btn-primary' : 'btn-ghost'} btn-sm" id="shSave" onclick="saveShift()" ${SH.busy ? 'disabled' : ''}><i class="ti ti-device-floppy"></i>${SH.busy ? '保存中…' : SH.dirty ? '保存する' : SH.kind === '実績' && !SH.hasActual ? '変更なし' : '保存済み'}</button>
     <button class="btn btn-ghost btn-sm issue-btn" onclick="SH.showIssues=!SH.showIssues;render()">
       <span class="dot-e">●</span>${nErr} <span class="dot-w">●</span>${nWarn} <i class="ti ti-chevron-${SH.showIssues ? 'up' : 'down'}"></i></button>
     ${ev.monthly ? `<span class="ratio-badge ${ev.monthly.ratio >= ev.monthly.target ? 'ok' : 'ng'}" title="月次報告と同じ見方：保育士の常勤換算 ${ev.monthly.hFte.toFixed(2)}人 ÷ 必要な保育従事者 ${ev.monthly.need}人（在籍${ev.monthly.kids}人から計算）">保育士比率 ${Math.min(100, ev.monthly.ratio)}%<small>（申請 ${ev.monthly.target}%）</small></span>` : ''}
