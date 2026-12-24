@@ -1620,6 +1620,7 @@ async function setMonthState(ym, state) {
     m.状態 = state; if (shm) shm.状態 = state;
     if (m._virtual) { delete m._virtual; m.園 = S.garden; S.boot.months.push(m); S.boot.months.sort((a, b) => a.年月 < b.年月 ? 1 : -1); }
     toast(`「${stateLabel(state)}」にしました`);
+    if (shm && state === '作成中') autoFillCells();
   } catch (e) { handleError(e); render(); return; }
   render();
   // 希望受付中にしたのに締切日を過ぎている：職員は入力できないので、締切日を延ばすか聞いて「月の設定」を開く

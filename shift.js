@@ -55,19 +55,37 @@ async function loadShift() {
     d.requests.forEach(r => { (SH.req[r.職員id] = SH.req[r.職員id] || {})[r.日付] = r; });
     SH.dirty = SH.kind === '実績' && !SH.hasActual;
     reEval();
-    if (fillClosedDays()) reEval();
+    autoFillCells();
   } catch (e) { handleError(e); }
   render();
 }
 
-// 日・祝日（休園日）の空いているマスに「休」を入れる。入れたときは「保存する」が必要
+// シフト表を開いたときの自動入力：日・祝日の「休」と、休み希望の「×」。入れたときは「保存する」が必要
+function autoFillCells() {
+  const c = fillClosedDays(), w = fillOffWishes();
+  if (!c && !w) return;
+  SH.dirty = true; reEval();
+  toast(`${[c ? '日・祝日のマスに「休」' : '', w ? `休み希望のマスに「${symOfType('×')}」` : ''].filter(Boolean).join('、')}を入れました。よければ「保存する」を押してください`);
+}
+// 日・祝日（休園日）の空いているマスに「休」を入れる
 function fillClosedDays() {
   const off = symOfType('休'); let n = 0;
   SH.ev.days.filter(day => !day.open).forEach(day => SH.data.staff.forEach(st => {
     const row = SH.cells[st.id] = SH.cells[st.id] || {};
     if (!row[day.ds] || !row[day.ds].記号) { row[day.ds] = { 記号: off, 調整: '' }; n++; }
   }));
-  if (n) { SH.dirty = true; toast('日・祝日のマスに「休」を入れました。よければ「保存する」を押してください'); }
+  return n;
+}
+// 休み希望の日の空いているマスに「×」を入れて、休日に数える（自動作成しない園長・給食室の人も）。
+// 受付中は職員が希望を変えられるので入れない。「作成中」の月だけ。番が入っているマスと相談済みのマスはそのまま
+function fillOffWishes() {
+  if (SH.kind === '実績' || (SH.data.month || {}).状態 !== '作成中') return 0;
+  const sym = symOfType('×'); let n = 0;
+  SH.ev.days.filter(day => day.open).forEach(day => SH.data.staff.forEach(st => {
+    const r = (SH.req[st.id] || {})[day.ds], row = SH.cells[st.id] = SH.cells[st.id] || {};
+    if (!r || r.種別 !== '休み希望' || (row[day.ds] || {}).記号 || isConsulted(st.id, day.ds)) return;
+    row[day.ds] = { 記号: sym, 調整: '' }; n++;
+  }));
   return n;
 }
 
