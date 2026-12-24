@@ -1613,13 +1613,15 @@ async function setMonthState(ym, state) {
   if (m.状態 === state) return;
   const shm = SH.data && SH.data.month && SH.data.month.年月 === ym ? SH.data.month : null;
   if (state === '確定' && shm && SH.dirty) { toast('先にシフトを保存してください'); return; }
-  if (!confirm(`${ymLabel(ym)}を「${stateLabel(state)}」にします。\n${STATE_INFO[state]}`)) { render(); return; }
+  const back = m.状態 === '確定';   // 公開した月を戻すとき
+  if (!confirm(`${ymLabel(ym)}を「${stateLabel(state)}」に${back ? '戻' : ''}します。\n${STATE_INFO[state]}` + (back ? '\n\n職員は、発表したシフトを見られなくなります。\n「確定・公開」後の修正は、このまま（戻さずに）「実際のシフト（実績）」に入れてください。\n\nそれでも戻しますか？' : ''))) { render(); return; }
   try {
     const r = await MonthAPI.save({ 園: S.garden, 年月: ym, 公休数: m.公休数, 状態: state, 希望締切: m.希望締切 });
     if (r && r.公休数) m.公休数 = r.公休数;
     m.状態 = state; if (shm) shm.状態 = state;
     if (m._virtual) { delete m._virtual; m.園 = S.garden; S.boot.months.push(m); S.boot.months.sort((a, b) => a.年月 < b.年月 ? 1 : -1); }
     toast(`「${stateLabel(state)}」にしました`);
+    if (back) await markPublished(ym);
     if (shm && state === '作成中') autoFillCells();
   } catch (e) { handleError(e); render(); return; }
   render();
@@ -1665,7 +1667,9 @@ async function saveMonthForm() {
   if (!/^\d{4}-\d{2}$/.test(body.年月)) { toast('年月を入力してください'); return; }
   $('#monthSave').disabled = true;
   try {
+    const was = (S.boot.months.find(x => x.年月 === body.年月) || {}).状態;
     await MonthAPI.save(body); S.sheet = null; toast('保存しました');
+    if (was === '確定' && body.状態 !== '確定') await markPublished(body.年月);
     if (typeof SH !== 'undefined' && SH.data && SH.data.month && SH.data.month.年月 === body.年月) Object.assign(SH.data.month, { 公休数: body.公休数, 状態: body.状態, 希望締切: body.希望締切 });
     await loadBoot();
   }
@@ -1728,6 +1732,7 @@ function sheetHTML() {
     case 'month':   inner = monthSheetHTML(); break;
     case 'pattern': inner = patternSheetHTML(); break;
     case 'gen':     inner = genSheetHTML(); break;
+    case 'planwarn': inner = planWarnHTML(); break;
     case 'shshow':  inner = showSheetHTML(); break;
     case 'shprint': inner = printSheetHTML(); break;
     case 'daydetail': inner = dayDetailHTML(); break;

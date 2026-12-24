@@ -36,7 +36,7 @@ async function loadShift() {
     SH.month = mk ? mk.年月 : '';
   }
   if (SH.month) SH.fy = fyOf(SH.month);
-  SH.data = null; SH.sel = null; SH.selEnd = null; SH.undo = []; SH.buf = null; render();
+  SH.data = null; SH.sel = null; SH.selEnd = null; SH.undo = []; SH.buf = null; SH.planOk = false; render();
   if (!SH.month) { render(); return; }
   try {
     const d = await ShiftAPI.get(S.garden, SH.month);
@@ -48,7 +48,7 @@ async function loadShift() {
     const toCells = list => { const o = {}; d.staffAll.forEach(s => o[s.id] = {}); (list || []).forEach(x => { (o[x.職員id] = o[x.職員id] || {})[x.日付] = { 記号: x.記号, 調整: x.調整 }; }); return o; };
     SH.plan = toCells(d.shifts);
     SH.hasActual = (d.actuals || []).length > 0;
-    if (SH.kind === '実績' && !SH.hasActual && (d.month || {}).状態 !== '確定') SH.kind = '予定';
+    if (SH.kind === '実績' && !SH.hasActual && !isPublished()) SH.kind = '予定';
     // 実績がまだないときは、発表した予定を写して始める
     SH.cells = SH.kind === '実績' && SH.hasActual ? toCells(d.actuals) : JSON.parse(JSON.stringify(SH.plan));
     SH.req = {};
@@ -79,7 +79,7 @@ function fillClosedDays() {
 // 休み希望の日の空いているマスに「×」を入れて、休日に数える（自動作成しない園長・給食室の人も）。
 // 受付中は職員が希望を変えられるので入れない。「作成中」の月だけ。番が入っているマスと相談済みのマスはそのまま
 function fillOffWishes() {
-  if (SH.kind === '実績' || (SH.data.month || {}).状態 !== '作成中') return 0;
+  if (SH.kind === '実績' || (SH.data.month || {}).状態 !== '作成中' || isPublished()) return 0;   // 一度公開した月は、発表した予定を変えない
   const sym = symOfType('×'); let n = 0;
   SH.ev.days.filter(day => day.open).forEach(day => SH.data.staff.forEach(st => {
     const r = (SH.req[st.id] || {})[day.ds], row = SH.cells[st.id] = SH.cells[st.id] || {};
@@ -107,14 +107,46 @@ function shiftPickMonth(ym) {
 function setShiftKind(k) {
   if (k === SH.kind) return;
   if (SH.dirty && !confirm('保存していない変更があります。切りかえますか？（変更は消えます）')) return;
-  SH.kind = k; SH.dirty = false; SH.wishWarn = null; loadShift();
+  SH.kind = k; SH.dirty = false; SH.wishWarn = null; return loadShift();
+}
+// 一度でも「確定・公開」にした月か。作成中に戻したあとも分かるように、園のルールJSON「公開した月」に { 'YYYY-MM': true } で残す
+function isPublished() {
+  return ((SH.data || {}).month || {}).状態 === '確定' || SH.hasActual || !!(curRules().公開した月 || {})[SH.month];
+}
+async function markPublished(ym) {
+  const m = curRules().公開した月 || {};
+  if (!m[ym]) await saveRulesPatch({ 公開した月: Object.assign({}, m, { [ym]: true }) });
+}
+// 公開した月の「予定」を直そうとしたら、先に確認を出す（true＝止めた）。「それでも予定を直す」を選ぶと redo を実行し、表を開き直すまでは聞かない
+function planGuard(redo) {
+  if (SH.kind === '実績' || SH.planOk || !isPublished()) return false;
+  SH.buf = null; SH.drag = false;
+  S.sheet = { type: 'planwarn', redo }; render();
+  return true;
+}
+function planWarnHTML() {
+  return `<div class="sheet-h"><h3>発表したシフト（予定）を直そうとしています</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
+    <div class="alert alert-warn"><i class="ti ti-alert-triangle"></i><div><b>「確定・公開」後の修正は「実際のシフト（実績）」にお願いします。</b><br>${ymLabel(SH.month)}のシフトは、一度職員に発表しています。予定を直すと、発表したときの内容が残りません。</div></div>
+    <button class="btn btn-green btn-block" onclick="planToActual()"><i class="ti ti-clipboard-check"></i>「実際のシフト（実績）」を開く</button>
+    <button class="btn btn-ghost btn-block" style="margin-top:8px" onclick="planForce()">それでも予定を直す</button>`;
+}
+async function planToActual() {
+  const sel = SH.sel; S.sheet = null;
+  await setShiftKind('実績');
+  if (sel && SH.kind === '実績' && SH.data) { SH.sel = sel; render(); }   // 直そうとしたマスを選んだままにする
+}
+function planForce() {
+  const redo = S.sheet && S.sheet.redo;
+  S.sheet = null; SH.planOk = true;
+  if (redo) redo(); render();
 }
 function kindBarHTML(m) {
-  if (!(m.状態 === '確定' || SH.hasActual || SH.kind === '実績')) return '';
+  if (!(isPublished() || SH.kind === '実績')) return '';
   const act = SH.kind === '実績';
   const note = act ? (SH.hasActual ? '月の途中の有給・番の変更などを入れる表です。予定とちがうマスは点線で囲みます。職員のアプリには「予定」が出ます。'
       : 'まだ保存していません。発表した予定を写しました。直して「保存する」を押してください。')
-    : '職員に発表した表です（職員のアプリに出ています）。';
+    : m.状態 === '確定' ? '職員に発表した表です（職員のアプリに出ています）。発表したあとの変更は「実績」に入れてください。'
+    : '一度発表した表です（いまは「' + stateLabel(m.状態) + '」なので、職員のアプリには出ていません）。発表したあとの変更は「実績」に入れてください。';
   return `<div class="sh-kind ${act ? 'act' : ''}"><span class="sb-lbl">表</span>
     <button class="${act ? '' : 'on'}" onclick="setShiftKind('予定')"><i class="ti ti-speakerphone"></i>発表したシフト（予定）</button>
     <button class="${act ? 'on' : ''}" onclick="setShiftKind('実績')"><i class="ti ti-clipboard-check"></i>実際のシフト（実績）</button>
@@ -461,6 +493,7 @@ function putCell(sid, ds, val) {
 function applySel(fn, advance) {
   const cells = selRange();
   if (!cells.length) return;
+  if (planGuard(() => applySel(fn, advance))) return;
   SH.wishWarn = null;
   const one = !isMulti() && cells.length === 1 ? cells[0] : null;
   pushUndo();
@@ -658,6 +691,7 @@ function keyType(k) {
   const target = { sid: SH.sel.sid, ds: SH.sel.ds };
   if (symValid(t)) {
     if (isMulti()) { SH.buf = null; setSym(t, false); return true; }
+    if (planGuard(() => keyType(k))) return true;
     pushUndo();
     putCell(target.sid, target.ds, { 記号: t, 調整: '' });
     reEval(); wishCheck(target.sid, target.ds);
@@ -704,6 +738,10 @@ document.addEventListener('paste', e => {
   const text = (e.clipboardData || window.clipboardData).getData('text');
   if (!text) return;
   e.preventDefault();
+  pasteText(text);
+});
+function pasteText(text) {
+  if (planGuard(() => pasteText(text))) return;
   const staff = SH.data.staff, days = SH.ev.days;
   const r0 = staff.findIndex(s => s.id === SH.sel.sid), c0 = days.findIndex(d => d.ds === SH.sel.ds);
   const lines = text.replace(/\r/g, '').replace(/\n$/, '').split('\n').map(l => l.split('\t'));
@@ -718,7 +756,7 @@ document.addEventListener('paste', e => {
   }));
   reEval(); render();
   toast(`${n}マスを貼り付けました（Ctrl+Zで元に戻せます）`);
-});
+}
 // ---------- 保存・状態 ----------
 async function saveShift() {
   if (SH.busy) return;
@@ -753,7 +791,7 @@ function jumpIssue(i) {
 }
 
 // ---------- 自動作成 ----------
-function openGenSheet() { S.sheet = { type: 'gen' }; render(); }
+function openGenSheet() { if (planGuard(openGenSheet)) return; S.sheet = { type: 'gen' }; render(); }
 function genSheetHTML() {
   const filled = Object.values(SH.cells).some(r => Object.keys(r).length);
   return `<div class="sheet-h"><h3>シフトの自動作成</h3><button class="sheet-x" onclick="closeSheet()"><i class="ti ti-x"></i></button></div>
